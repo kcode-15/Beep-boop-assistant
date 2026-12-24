@@ -45,24 +45,27 @@ const LOW_RISK_SERVICES = {
 const CARD_STYLE = `
   :host { display: block; }
   ha-card {
-    height: calc(100vh - var(--header-height, 112px));
+    height: 100%;
     min-height: 440px;
     overflow: hidden;
     border: 0;
     border-radius: 16px;
     background: #111214;
     color: #f5f5f5;
+    display: flex;
+    flex-direction: column;
   }
   .screen {
     box-sizing: border-box;
     display: flex;
-    height: 100%;
-    min-height: 440px;
+    flex: 1;
+    min-height: 0;
     flex-direction: column;
     align-items: center;
     position: relative;
-    padding: clamp(20px, 5vh, 48px) clamp(16px, 4vw, 48px) 20px;
+    padding: 56px clamp(16px, 4vw, 48px) 56px;
     text-align: center;
+    overflow: hidden;
   }
   .setup-screen {
     --primary-text-color: #f5f5f5;
@@ -73,8 +76,8 @@ const CARD_STYLE = `
     --primary-color: #80c9e7;
     box-sizing: border-box;
     display: flex;
-    height: 100%;
-    min-height: 440px;
+    flex: 1;
+    min-height: 0;
     flex-direction: column;
     overflow: auto;
     padding: clamp(20px, 5vh, 48px) clamp(16px, 4vw, 48px);
@@ -87,6 +90,7 @@ const CARD_STYLE = `
     gap: 16px;
     margin-bottom: 12px;
     color: #f5f5f5;
+    flex-shrink: 0;
   }
   .setup-heading h1 { margin: 0; font-size: clamp(20px, 3vw, 30px); }
   .setup-screen home-assistant-ai-assistant-card-editor {
@@ -95,20 +99,29 @@ const CARD_STYLE = `
     border-radius: 18px;
     background: var(--card-background-color, #121d29);
     color: var(--primary-text-color, #f3f6fa);
+    flex-shrink: 0;
   }
   .setup-screen .settings-error { color: #ffaaaa; }
   .brand {
     position: absolute;
-    inset: 20px 24px auto;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 56px;
     display: flex;
     justify-content: space-between;
     align-items: center;
+    padding: 0 24px;
     color: #f5f5f5;
+    box-sizing: border-box;
   }
   .brand-name {
     position: absolute;
-    bottom: 26px;
+    bottom: 0;
     left: 24px;
+    height: 56px;
+    display: flex;
+    align-items: center;
     color: #80c9e7;
     font-size: 12px;
     font-weight: 700;
@@ -126,6 +139,7 @@ const CARD_STYLE = `
     padding: 0;
     background: transparent;
     color: #aeb3b8;
+    flex-shrink: 0;
   }
   .menu-button svg { width: 22px; height: 22px; }
   .eyes {
@@ -133,17 +147,18 @@ const CARD_STYLE = `
     align-items: center;
     justify-content: center;
     gap: clamp(34px, 7vw, 56px);
-    margin: auto 0 12px;
-    min-height: 150px;
+    flex: 1;
+    min-height: 0;
     user-select: none;
   }
   .eye {
     width: clamp(82px, 16vw, 132px);
-    height: clamp(126px, 23vh, 166px);
+    height: clamp(100px, 20vh, 160px);
     border-radius: 44%;
     background: #80c9e7;
     transform: scaleY(.96);
     transition: transform .22s ease, opacity .22s ease;
+    flex-shrink: 0;
   }
   .listening .eye { animation: pulse 1s ease-in-out infinite alternate; }
   .thinking .eye { animation: think 1.25s ease-in-out infinite alternate; }
@@ -156,9 +171,11 @@ const CARD_STYLE = `
     align-items: stretch;
     gap: 18px;
     width: min(1000px, 100%);
-    max-height: 20vh;
+    max-height: 30%;
     overflow: auto;
     text-align: left;
+    flex-shrink: 0;
+    margin-bottom: 8px;
   }
   .dialog-column { min-width: 0; padding: 8px 14px; }
   .dialog-label { color: #80c9e7; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
@@ -166,8 +183,8 @@ const CARD_STYLE = `
   .dialog-text.pending { color: #aeb3b8; }
   .dialog-text.error { color: #ffb4b4; }
   .dialog-divider { width: 1px; min-height: 100%; background: #34383c; }
-  .controls { width: min(720px, 100%); }
-  .question-form { display: flex; gap: 8px; }
+  .controls { width: min(720px, 100%); flex-shrink: 0; }
+  .question-form { display: flex; gap: 8px; width: 100%; }
   input {
     min-width: 0;
     flex: 1;
@@ -187,16 +204,17 @@ const CARD_STYLE = `
     font: inherit;
     font-weight: 650;
     cursor: pointer;
+    flex-shrink: 0;
   }
   button.secondary { background: #292c30; color: inherit; }
   button:disabled { cursor: wait; opacity: .55; }
   button.mic-button {
     position: absolute;
     right: 24px;
-    bottom: 22px;
+    bottom: 0;
+    height: 56px;
     display: grid;
     width: 44px;
-    height: 44px;
     place-items: center;
     padding: 0;
     border-radius: 50%;
@@ -214,15 +232,16 @@ const CARD_STYLE = `
     border-radius: 16px;
     background: #1b2226;
     text-align: left;
+    flex-shrink: 0;
+    width: min(720px, 100%);
   }
   .confirmation p { margin: 0 0 10px; line-height: 1.4; }
   .confirmation-actions { display: flex; gap: 8px; }
   .error-text { color: #ffaaaa; }
   @media (max-height: 650px) {
-    ha-card, .screen { min-height: 360px; }
-    .conversation { max-height: 22vh; gap: 8px; }
-    .dialog-column { padding: 6px; }
-    .eye { height: 104px; }
+    .eye { height: 90px; }
+    .screen { padding-top: 48px; padding-bottom: 48px; }
+    .brand, .brand-name, button.mic-button { height: 48px; }
   }
 `;
 
