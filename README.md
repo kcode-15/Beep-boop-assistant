@@ -27,7 +27,7 @@ Speech recognition requires a secure context (HTTPS). If you access Home Assista
 Voice providers are configurable in the setup wizard:
 
 - **Speech-to-text**: ElevenLabs Scribe (if an ElevenLabs API key is set), Groq Whisper `whisper-large-v3-turbo` (if a free Groq API key is set — get one at console.groq.com), or the browser's built-in speech recognition as fallback.
-- **Text-to-speech**: pick a voice in the wizard — "ElevenLabs" uses your ElevenLabs voice ID, the named voices (Brian, Amy, Emma, etc.) use the free StreamElements TTS service with no key required, or "Browser default" uses built-in speech synthesis.
+- **Text-to-speech**: pick a voice in the wizard — "ElevenLabs" uses your ElevenLabs voice ID, the "Google" options use the free Google Translate TTS service with no key needed (English text spoken with US, British, French, German, Japanese, and other accents), or "Browser default" uses built-in speech synthesis.
 
 Get ElevenLabs keys and voice IDs from [elevenlabs.io](https://elevenlabs.io). All voice processing happens in your browser via direct API calls to the respective services.
 

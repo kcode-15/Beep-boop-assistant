@@ -1060,6 +1060,10 @@ class HomeAssistantAiAssistantCard extends HTMLElement {
       void this._speakElevenLabs(text);
       return;
     }
+    if (ttsVoice?.startsWith("google:")) {
+      this._speakGoogleTranslate(text, ttsVoice.slice(7) || "en");
+      return;
+    }
     if (ttsVoice && ttsVoice !== "elevenlabs" && ttsVoice !== "browser") {
       void this._speakStreamElements(text, ttsVoice);
       return;
@@ -1081,13 +1085,21 @@ class HomeAssistantAiAssistantCard extends HTMLElement {
     window.speechSynthesis.speak(utterance);
   }
 
+  _speakGoogleTranslate(text, lang = "en") {
+    window.speechSynthesis?.cancel();
+    const snippet = text.slice(0, 200);
+    const url = `https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&q=${encodeURIComponent(snippet)}&tl=${encodeURIComponent(lang)}`;
+    const audio = new Audio(url);
+    audio.onerror = () => this._browserSpeak(text);
+    audio.play().catch(() => this._browserSpeak(text));
+  }
+
   _speakStreamElements(text, voice) {
     window.speechSynthesis?.cancel();
     const url = `https://api.streamelements.com/kappa/v2/speech?voice=${encodeURIComponent(voice)}&text=${encodeURIComponent(text)}`;
     const audio = new Audio(url);
-    audio.onended = () => {};
-    audio.onerror = () => this._browserSpeak(text);
-    audio.play().catch(() => this._browserSpeak(text));
+    audio.onerror = () => this._speakGoogleTranslate(text);
+    audio.play().catch(() => this._speakGoogleTranslate(text));
   }
 
   async _speakElevenLabs(text) {
@@ -1288,21 +1300,20 @@ class HomeAssistantAiAssistantEditor extends HTMLElement {
     const ttsVoices = [
       ["", "Browser default"],
       ["elevenlabs", "ElevenLabs (uses key + voice ID above)"],
-      ["Brian", "Brian — male, US (deep)"],
-      ["Amy", "Amy — female, British"],
-      ["Emma", "Emma — female, US (young)"],
-      ["Geraint", "Geraint — male, Welsh/British"],
-      ["Russell", "Russell — male, Australian"],
-      ["Nicole", "Nicole — female, Australian"],
-      ["Justin", "Justin — male, US (young)"],
-      ["Matthew", "Matthew — male, US (deep)"],
-      ["Ivy", "Ivy — female, US (young)"],
-      ["Joanna", "Joanna — female, US"],
-      ["Kendra", "Kendra — female, US (southern)"],
-      ["Kimberly", "Kimberly — female, US"],
-      ["Salli", "Salli — female, US"],
-      ["Raveena", "Raveena — female, Indian"],
-      ["Joey", "Joey — male, US"],
+      ["google:en", "Google — US English"],
+      ["google:en-GB", "Google — British"],
+      ["google:fr", "Google — French accent"],
+      ["google:de", "Google — German accent"],
+      ["google:es", "Google — Spanish accent"],
+      ["google:it", "Google — Italian accent"],
+      ["google:pt", "Google — Portuguese accent"],
+      ["google:nl", "Google — Dutch accent"],
+      ["google:pl", "Google — Polish accent"],
+      ["google:ru", "Google — Russian accent"],
+      ["google:ja", "Google — Japanese accent"],
+      ["google:ko", "Google — Korean accent"],
+      ["google:zh-CN", "Google — Chinese accent"],
+      ["google:hi", "Google — Hindi accent"],
     ];
     for (const [val, text] of ttsVoices) {
       const opt = element("option", "", text);
@@ -1311,7 +1322,7 @@ class HomeAssistantAiAssistantEditor extends HTMLElement {
       ttsSelect.append(opt);
     }
     parent.append(ttsLabel, ttsSelect);
-    parent.append(element("p", "notice", "Named voices use the free StreamElements TTS service (no key needed). Pick \"ElevenLabs\" to use your ElevenLabs voice ID."));
+    parent.append(element("p", "notice", "Google voices use the free Google Translate TTS service (no key needed) — English text spoken with different accents. Pick \"ElevenLabs\" to use your ElevenLabs voice ID."));
     const storageNotice = this.browserSettings
       ? "This is a frontend card: settings opened here are saved in this browser's local storage and the key is sent to OpenRouter from your browser."
       : "This is a frontend card: the key is saved in this dashboard's card configuration and sent from your browser to OpenRouter.";
