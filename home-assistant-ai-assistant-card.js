@@ -269,13 +269,13 @@ function svgIcon(pathData, stroke = false) {
   return svg;
 }
 
-function createPersonalization({ userName, assistantName, style, homeNotes }) {
+function createPersonalization({ user_name, assistant_name, style, home_notes }) {
   return [
     "# Personalization",
-    `- Call the user ${userName.trim() || "there"}.`,
-    `- The assistant's name is ${assistantName.trim() || "Beep Boop"}.`,
+    `- Call the user ${user_name?.trim() || "there"}.`,
+    `- The assistant's name is ${assistant_name?.trim() || "Beep Boop"}.`,
     `- Response style: ${style || "friendly and concise"}.`,
-    homeNotes.trim() ? `- Home notes and preferences: ${homeNotes.trim()}` : "",
+    home_notes?.trim() ? `- Home notes and preferences: ${home_notes.trim()}` : "",
     "- Ask before high-impact or security-sensitive actions.",
     "- Never claim a Home Assistant action succeeded unless it was confirmed by Home Assistant.",
   ].filter(Boolean).join("\n");
