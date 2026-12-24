@@ -269,13 +269,25 @@ function svgIcon(pathData, stroke = false) {
   return svg;
 }
 
-function createPersonalization({ user_name, assistant_name, style, home_notes }) {
+function createPersonalization(draft) {
+  draft = draft || {};
+  const pick = (...keys) => {
+    for (const key of keys) {
+      const value = draft[key];
+      if (typeof value === "string" && value.trim()) return value.trim();
+    }
+    return "";
+  };
+  const userName = pick("user_name", "userName");
+  const assistantName = pick("assistant_name", "assistantName");
+  const homeNotes = pick("home_notes", "homeNotes");
+  const style = pick("style") || "friendly and concise";
   return [
     "# Personalization",
-    `- Call the user ${user_name?.trim() || "there"}.`,
-    `- The assistant's name is ${assistant_name?.trim() || "Beep Boop"}.`,
-    `- Response style: ${style || "friendly and concise"}.`,
-    home_notes?.trim() ? `- Home notes and preferences: ${home_notes.trim()}` : "",
+    `- Call the user ${userName || "there"}.`,
+    `- The assistant's name is ${assistantName || "Beep Boop"}.`,
+    `- Response style: ${style}.`,
+    homeNotes ? `- Home notes and preferences: ${homeNotes}` : "",
     "- Ask before high-impact or security-sensitive actions.",
     "- Never claim a Home Assistant action succeeded unless it was confirmed by Home Assistant.",
   ].filter(Boolean).join("\n");
