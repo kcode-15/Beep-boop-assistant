@@ -19,6 +19,7 @@ HACS cannot launch a frontend-card wizard during installation, so setup starts t
 - Press and hold the card background or microphone button to record; release to send the recognized speech.
 - Type into the question box when voice recognition is unavailable or not preferred.
 - Replies appear on screen and are spoken using ElevenLabs text-to-speech (if configured) or the browser's built-in speech synthesis.
+- Spotify integration: enter a Spotify Client ID in the setup wizard, register the shown Redirect URI in your Spotify app settings, then connect via the music note button. Ask Beep Boop to play songs, artists, albums, or playlists, or use "skip", "pause", "resume". A now-playing card shows album art, track info, progress, and transport controls. Playback control requires Spotify Premium.
 - Routine light, switch, fan, media, and input-boolean controls can run without another prompt. Locks, covers, alarms, scripts, climate controls, scenes, and all other services require confirmation.
 - Service calls are limited to supported domains, existing entities, and services Home Assistant exposes.
 
