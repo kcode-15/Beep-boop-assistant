@@ -1,12 +1,12 @@
-# Home Assistant AI Assistant Card
+# Beep Boop
 
-A full-dashboard Lovelace voice assistant with a matte-black screen, soft blue eyes, clock/date header, and microphone control inspired by the supplied Alexa-replacement screenshot. Hold the card or microphone to speak, or type a question. The assistant sends the request to an OpenRouter model, speaks and displays the answer, and can call Home Assistant services.
+Beep Boop is a full-dashboard Lovelace voice assistant with a matte-black screen, soft blue eyes, clock/date header, and microphone control inspired by the supplied Alexa-replacement screenshot. Hold the card or microphone to speak, or type a question. Beep Boop sends the request to an OpenRouter model, speaks and displays the answer, and can call Home Assistant services.
 
 ## Install
 
 1. Add this repository to HACS as a custom **Dashboard** repository.
-2. Install **Home Assistant AI Assistant Card** and reload the browser.
-3. Add a **Home Assistant AI Assistant** card to a dashboard tab. The first launch takes you through a three-step setup wizard if the card is not configured yet.
+2. Install **Beep Boop** and reload the browser.
+3. Add a **Beep Boop** card to a dashboard tab. The first launch takes you through a three-step setup wizard if the card is not configured yet.
 4. Enter an OpenRouter API key and model ID. The default `openrouter/free` routes to a currently available free model; free model availability and limits are controlled by OpenRouter.
 5. Answer the personalization questions, review the generated Markdown, and save.
 

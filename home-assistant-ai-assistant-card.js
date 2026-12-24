@@ -105,6 +105,15 @@ const CARD_STYLE = `
     align-items: center;
     color: #f5f5f5;
   }
+  .brand-name {
+    position: absolute;
+    bottom: 26px;
+    left: 24px;
+    color: #80c9e7;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: .14em;
+  }
   .clock-line { display: flex; align-items: baseline; gap: 10px; }
   .clock-time { font-size: clamp(22px, 3vw, 30px); font-weight: 700; letter-spacing: -.04em; }
   .clock-date { color: #80c9e7; font-size: 12px; font-weight: 650; letter-spacing: .05em; }
@@ -264,7 +273,7 @@ function createPersonalization({ userName, assistantName, style, homeNotes }) {
   return [
     "# Personalization",
     `- Call the user ${userName.trim() || "there"}.`,
-    `- The assistant's name is ${assistantName.trim() || "Assistant"}.`,
+    `- The assistant's name is ${assistantName.trim() || "Beep Boop"}.`,
     `- Response style: ${style || "friendly and concise"}.`,
     homeNotes.trim() ? `- Home notes and preferences: ${homeNotes.trim()}` : "",
     "- Ask before high-impact or security-sensitive actions.",
@@ -408,7 +417,7 @@ class HomeAssistantAiAssistantCard extends HTMLElement {
     if (!this._config?.api_key || this._settingsOpen) {
       const setup = element("main", "setup-screen");
       const heading = element("header", "setup-heading");
-      heading.append(element("h1", "", this._config?.api_key ? "Assistant settings" : "Set up your assistant"));
+      heading.append(element("h1", "", this._config?.api_key ? "Beep Boop settings" : "Set up Beep Boop"));
       if (this._config?.api_key) {
         const close = element("button", "settings", "Close");
         close.type = "button";
@@ -456,6 +465,7 @@ class HomeAssistantAiAssistantCard extends HTMLElement {
     });
     brand.append(settings);
     screen.append(brand);
+    screen.append(element("span", "brand-name", "BEEP BOOP"));
 
     const eyes = element("div", `eyes${this._listening ? " listening" : ""}${this._busy ? " thinking" : ""}`);
     eyes.setAttribute("aria-hidden", "true");
@@ -681,7 +691,7 @@ class HomeAssistantAiAssistantCard extends HTMLElement {
         unit: state.attributes?.unit_of_measurement || undefined,
       }));
     const system = [
-      "You are a helpful Home Assistant voice assistant.",
+      "You are Beep Boop, a helpful Home Assistant voice assistant.",
       "Use only the supplied entity IDs. Never invent an entity, service, or action result.",
       "For actions, return JSON with exactly this shape: {\"reply\":\"short spoken reply\",\"actions\":[{\"domain\":\"light\",\"service\":\"turn_on\",\"entity_id\":\"light.example\",\"data\":{}}]}.",
       "For no action, return {\"reply\":\"...\",\"actions\":[]}. Return JSON only.",
@@ -695,7 +705,7 @@ class HomeAssistantAiAssistantCard extends HTMLElement {
       headers: {
         Authorization: `Bearer ${this._config.api_key}`,
         "Content-Type": "application/json",
-        "X-Title": "Home Assistant AI Assistant Card",
+        "X-Title": "Beep Boop Home Assistant Assistant",
       },
       body: JSON.stringify({
         model: this._config.model || DEFAULT_MODEL,
@@ -861,7 +871,7 @@ class HomeAssistantAiAssistantEditor extends HTMLElement {
       api_key: this._config.api_key || "",
       model: this._config.model || DEFAULT_MODEL,
       user_name: this._config.user_name || "",
-      assistant_name: this._config.assistant_name || "Assistant",
+      assistant_name: this._config.assistant_name || "Beep Boop",
       style: this._config.style || "friendly and concise",
       home_notes: this._config.home_notes || "",
       language: this._config.language || "",
@@ -938,7 +948,7 @@ class HomeAssistantAiAssistantEditor extends HTMLElement {
   _renderPersonalization(parent) {
     parent.append(element("p", "", "Answer the questions below. Your answers become the assistant's personalization Markdown."));
     this._field(parent, "user_name", "What should the assistant call you?", { placeholder: "Your name or preferred name" });
-    this._field(parent, "assistant_name", "What should you call the assistant?", { placeholder: "Assistant" });
+    this._field(parent, "assistant_name", "What should you call the assistant?", { placeholder: "Beep Boop" });
     const label = element("label", "", "How should it respond?");
     const select = element("select");
     select.name = "style";
@@ -957,7 +967,7 @@ class HomeAssistantAiAssistantEditor extends HTMLElement {
 
   _renderReview(parent) {
     const personalization = createPersonalization(this._draft);
-    parent.append(element("p", "", `Assistant: ${this._draft.assistant_name || "Assistant"} · Model: ${this._draft.model || DEFAULT_MODEL}`));
+    parent.append(element("p", "", `Assistant: ${this._draft.assistant_name || "Beep Boop"} · Model: ${this._draft.model || DEFAULT_MODEL}`));
     parent.append(element("label", "", "Personalization Markdown"));
     const preview = element("textarea");
     preview.readOnly = true;
@@ -984,7 +994,7 @@ class HomeAssistantAiAssistantEditor extends HTMLElement {
       model: this._draft.model.trim() || DEFAULT_MODEL,
       api_key: this._draft.api_key.trim(),
       user_name: this._draft.user_name.trim(),
-      assistant_name: this._draft.assistant_name.trim() || "Assistant",
+      assistant_name: this._draft.assistant_name.trim() || "Beep Boop",
       style: this._draft.style,
       home_notes: this._draft.home_notes.trim(),
       language: this._draft.language.trim(),
@@ -1009,7 +1019,7 @@ if (!customElements.get(EDITOR_TAG)) customElements.define(EDITOR_TAG, HomeAssis
 window.customCards = window.customCards || [];
 window.customCards.push({
   type: CARD_TAG,
-  name: "Home Assistant AI Assistant",
+  name: "Beep Boop",
   description: "A full-screen voice assistant for Home Assistant powered by OpenRouter.",
   preview: true,
 });
