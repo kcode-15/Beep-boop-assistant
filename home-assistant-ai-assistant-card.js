@@ -1725,7 +1725,7 @@ class HomeAssistantAiAssistantCard extends HTMLElement {
           { role: "system", content: system },
           { role: "user", content: question },
         ];
-    const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+    const chat = (modelId) => fetch("https://openrouter.ai/api/v1/chat/completions", {
       method: "POST",
       headers: {
         Authorization: `Bearer ${this._config.api_key}`,
@@ -1733,11 +1733,16 @@ class HomeAssistantAiAssistantCard extends HTMLElement {
         "X-Title": "Beep Boop Home Assistant Assistant",
       },
       body: JSON.stringify({
-        model,
+        model: modelId,
         messages,
         reasoning: { effort: "low" },
       }),
     });
+    let response = await chat(model);
+    if (!response.ok && response.status !== 401 && response.status !== 403 && !model.includes("openrouter/free")) {
+      const fallback = this._config.web_search ? "openrouter/free:online" : "openrouter/free";
+      if (fallback !== model) response = await chat(fallback);
+    }
     if (!response.ok) {
       let detail = "";
       try {
