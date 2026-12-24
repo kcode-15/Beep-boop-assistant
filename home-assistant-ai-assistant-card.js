@@ -43,9 +43,10 @@ const LOW_RISK_SERVICES = {
   switch: new Set(["turn_on", "turn_off", "toggle"]),
 };
 const CARD_STYLE = `
-  :host { display: block; }
+  :host { display: block; height: 100%; width: 100%; }
   ha-card {
     height: 100%;
+    width: 100%;
     min-height: 440px;
     overflow: hidden;
     border: 0;
@@ -436,7 +437,7 @@ class HomeAssistantAiAssistantCard extends HTMLElement {
   }
 
   getCardSize() {
-    return 8;
+    return 12;
   }
 
   render() {
