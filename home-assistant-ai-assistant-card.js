@@ -142,17 +142,21 @@ const CARD_STYLE = `
   @keyframes think { to { opacity: .7; } }
   .hint { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .conversation {
-    width: min(720px, 100%);
-    max-height: 19vh;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 1px minmax(0, 1fr);
+    align-items: stretch;
+    gap: 18px;
+    width: min(1000px, 100%);
+    max-height: 20vh;
     overflow: auto;
-    margin-bottom: 14px;
     text-align: left;
   }
-  .message { margin: 8px 0; padding: 11px 15px; border-radius: 14px; line-height: 1.45; overflow-wrap: anywhere; }
-  .message.user { margin-left: 12%; background: #222427; }
-  .message.assistant { margin-right: 12%; background: #191b1e; }
-  .message.pending { border: 1px solid #80c9e7; }
-  .message.error { border: 1px solid #e26d6d; color: #ffb4b4; }
+  .dialog-column { min-width: 0; padding: 8px 14px; }
+  .dialog-label { color: #80c9e7; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+  .dialog-text { margin: 10px 0 0; line-height: 1.45; overflow-wrap: anywhere; white-space: pre-wrap; }
+  .dialog-text.pending { color: #aeb3b8; }
+  .dialog-text.error { color: #ffb4b4; }
+  .dialog-divider { width: 1px; min-height: 100%; background: #34383c; }
   .controls { width: min(720px, 100%); }
   .question-form { display: flex; gap: 8px; }
   input {
@@ -207,7 +211,8 @@ const CARD_STYLE = `
   .error-text { color: #ffaaaa; }
   @media (max-height: 650px) {
     ha-card, .screen { min-height: 360px; }
-    .conversation { max-height: 16vh; }
+    .conversation { max-height: 22vh; gap: 8px; }
+    .dialog-column { padding: 6px; }
     .eye { height: 104px; }
   }
 `;
@@ -457,12 +462,34 @@ class HomeAssistantAiAssistantCard extends HTMLElement {
     eyes.append(element("span", "eye"), element("span", "eye"));
     screen.append(eyes, element("p", "hint", this._hintText()));
 
-    const conversation = element("section", "conversation");
-    conversation.setAttribute("aria-live", "polite");
-    for (const item of this._messages.slice(-6)) {
-      conversation.append(element("div", `message ${item.role}${item.error ? " error" : ""}`, item.text));
+    const latestQuestionIndex = this._messages.reduce(
+      (lastIndex, item, index) => item.role === "user" ? index : lastIndex,
+      -1,
+    );
+    if (latestQuestionIndex >= 0) {
+      const question = this._messages[latestQuestionIndex];
+      const answers = this._messages.slice(latestQuestionIndex + 1).filter((item) => item.role === "assistant");
+      const questionColumn = element("section", "dialog-column question-column");
+      questionColumn.append(
+        element("span", "dialog-label", "Your question"),
+        element("p", "dialog-text", question.text),
+      );
+      const divider = element("span", "dialog-divider");
+      divider.setAttribute("aria-hidden", "true");
+      const responseColumn = element("section", "dialog-column response-column");
+      responseColumn.setAttribute("aria-live", "polite");
+      responseColumn.append(element("span", "dialog-label", "Response"));
+      if (answers.length) {
+        for (const answer of answers) {
+          responseColumn.append(element("p", `dialog-text${answer.error ? " error" : ""}`, answer.text));
+        }
+      } else {
+        responseColumn.append(element("p", "dialog-text pending", this._busy ? "Thinking…" : ""));
+      }
+      const conversation = element("section", "conversation");
+      conversation.append(questionColumn, divider, responseColumn);
+      screen.append(conversation);
     }
-    screen.append(conversation);
 
     if (this._pendingActions.length) screen.append(this._confirmationPanel());
     if (this._showTextInput || !(window.SpeechRecognition || window.webkitSpeechRecognition)) {
@@ -531,6 +558,7 @@ class HomeAssistantAiAssistantCard extends HTMLElement {
     confirm.addEventListener("click", () => void this._confirmPendingAction());
     cancel.addEventListener("click", () => {
       this._pendingActions.shift();
+      this._messages.push({ role: "assistant", text: "Action cancelled." });
       this._status = "Action cancelled";
       this.render();
     });
@@ -627,9 +655,6 @@ class HomeAssistantAiAssistantCard extends HTMLElement {
     this._busy = true;
     this._status = "Thinking";
     this._addMessage("user", question);
-    const pending = element("div", "message assistant", "Thinking…");
-    const conversation = this.shadowRoot.querySelector(".conversation");
-    conversation?.append(pending);
     try {
       const result = await this._requestAssistant(question);
       this._messages.push({ role: "assistant", text: result.reply });
