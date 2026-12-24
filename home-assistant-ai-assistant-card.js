@@ -1744,12 +1744,24 @@ class HomeAssistantAiAssistantCard extends HTMLElement {
       } catch {
         detail = "";
       }
-      throw new Error(detail || `OpenRouter request failed (${response.status}).`);
+      const hint = /provider|rate.?limit|overload|capacity|429|5\d\d/i.test(detail)
+        ? " (the free model is overloaded right now — try again in a minute or switch Model ID in Settings)"
+        : "";
+      throw new Error((detail || `OpenRouter request failed (${response.status}).`) + hint);
     }
     const payload = await response.json();
     const content = payload.choices?.[0]?.message?.content;
     const parsed = parseAssistantResponse(content);
-    return { reply: parsed.reply || "I couldn't form a response.", actions: parsed.actions, spotify: parsed.spotify };
+    return {
+      reply: parsed.reply || "I couldn't form a response.",
+      actions: parsed.actions,
+      spotify: parsed.spotify,
+      memory: parsed.memory,
+      forget_memory: parsed.forget_memory,
+      navigate: parsed.navigate,
+      image: parsed.image,
+      assist: parsed.assist,
+    };
   }
 
   async _runActions(actions) {
