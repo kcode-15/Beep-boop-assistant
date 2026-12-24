@@ -398,6 +398,8 @@ class HomeAssistantAiAssistantCard extends HTMLElement {
           "home_notes",
           "language",
           "full_screen",
+          "elevenlabs_api_key",
+          "elevenlabs_voice_id",
           "personalization_md",
           "updated_at",
         ];
@@ -855,10 +857,51 @@ class HomeAssistantAiAssistantCard extends HTMLElement {
   }
 
   _speak(text) {
+    if (this._config?.elevenlabs_api_key && this._config?.elevenlabs_voice_id) {
+      this._speakElevenLabs(text);
+      return;
+    }
     if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) return;
     window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(text);
     window.speechSynthesis.speak(utterance);
+  }
+
+  async _speakElevenLabs(text) {
+    try {
+      window.speechSynthesis?.cancel();
+      const voiceId = this._config.elevenlabs_voice_id;
+      const response = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${voiceId}`, {
+        method: "POST",
+        headers: {
+          "xi-api-key": this._config.elevenlabs_api_key,
+          "Content-Type": "application/json",
+          Accept: "audio/mpeg",
+        },
+        body: JSON.stringify({
+          text,
+          model_id: "eleven_multilingual_v2",
+          voice_settings: { stability: 0.5, similarity_boost: 0.75 },
+        }),
+      });
+      if (!response.ok) {
+        const detail = await response.text().catch(() => "");
+        throw new Error(`ElevenLabs TTS failed (${response.status}): ${detail.slice(0, 200)}`);
+      }
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const audio = new Audio(url);
+      audio.onended = () => URL.revokeObjectURL(url);
+      audio.onerror = () => URL.revokeObjectURL(url);
+      await audio.play();
+    } catch (error) {
+      this._messages.push({ role: "assistant", text: `Voice playback failed: ${error.message}`, error: true });
+      this.render();
+      if (window.speechSynthesis && window.SpeechSynthesisUtterance) {
+        const utterance = new SpeechSynthesisUtterance(text);
+        window.speechSynthesis.speak(utterance);
+      }
+    }
   }
 
   _updateClock() {
@@ -881,6 +924,8 @@ class HomeAssistantAiAssistantCard extends HTMLElement {
       home_notes: config.home_notes,
       language: config.language,
       full_screen: config.full_screen ?? false,
+      elevenlabs_api_key: config.elevenlabs_api_key,
+      elevenlabs_voice_id: config.elevenlabs_voice_id,
       personalization_md: config.personalization_md,
       updated_at: updatedAt,
     };
@@ -921,6 +966,8 @@ class HomeAssistantAiAssistantEditor extends HTMLElement {
       home_notes: this._config.home_notes || "",
       language: this._config.language || "",
       full_screen: String(this._config.full_screen ?? "false"),
+      elevenlabs_api_key: this._config.elevenlabs_api_key || "",
+      elevenlabs_voice_id: this._config.elevenlabs_voice_id || "",
     };
     this._step = 0;
     this.render();
@@ -995,6 +1042,14 @@ class HomeAssistantAiAssistantEditor extends HTMLElement {
       fsSelect.append(opt);
     }
     parent.append(fsLabel, fsSelect);
+    parent.append(element("p", "notice", "ElevenLabs voice (optional) — leave blank to use browser speech."));
+    this._field(parent, "elevenlabs_api_key", "ElevenLabs API key", {
+      type: "password",
+      placeholder: "xi-…",
+    });
+    this._field(parent, "elevenlabs_voice_id", "ElevenLabs voice ID", {
+      placeholder: "e.g. 21m00Tcm4TlvDq8ikWAM",
+    });
     const storageNotice = this.browserSettings
       ? "This is a frontend card: settings opened here are saved in this browser's local storage and the key is sent to OpenRouter from your browser."
       : "This is a frontend card: the key is saved in this dashboard's card configuration and sent from your browser to OpenRouter.";
@@ -1058,6 +1113,8 @@ class HomeAssistantAiAssistantEditor extends HTMLElement {
       home_notes: this._draft.home_notes.trim(),
       language: this._draft.language.trim(),
       full_screen: this._draft.full_screen === "true",
+      elevenlabs_api_key: this._draft.elevenlabs_api_key?.trim() || undefined,
+      elevenlabs_voice_id: this._draft.elevenlabs_voice_id?.trim() || undefined,
       personalization_md: createPersonalization(this._draft),
       _settings_updated_at: Date.now(),
     };

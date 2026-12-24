@@ -18,11 +18,13 @@ HACS cannot launch a frontend-card wizard during installation, so setup starts t
 
 - Press and hold the card background or microphone button to record; release to send the recognized speech.
 - Type into the question box when voice recognition is unavailable or not preferred.
-- Replies appear on screen and are spoken using the browser's speech synthesis.
+- Replies appear on screen and are spoken using ElevenLabs text-to-speech (if configured) or the browser's built-in speech synthesis.
 - Routine light, switch, fan, media, and input-boolean controls can run without another prompt. Locks, covers, alarms, scripts, climate controls, scenes, and all other services require confirmation.
 - Service calls are limited to supported domains, existing entities, and services Home Assistant exposes.
 
 Speech recognition requires a secure context (HTTPS). If you access Home Assistant over plain HTTP, voice input will be unavailable and the card falls back to text input. To enable voice, set up HTTPS (e.g. via Let's Encrypt, Nabu Casa, or a reverse proxy with a valid certificate).
+
+For higher-quality voice output, you can optionally configure an ElevenLabs API key and voice ID in the setup wizard. The card will use ElevenLabs for text-to-speech instead of the browser's default voice. Get your API key and voice ID from [elevenlabs.io](https://elevenlabs.io).
 
 ## Privacy and credentials
 
