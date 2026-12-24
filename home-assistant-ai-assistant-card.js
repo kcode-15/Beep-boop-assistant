@@ -1,6 +1,6 @@
 const CARD_TAG = "home-assistant-ai-assistant-card";
 const EDITOR_TAG = `${CARD_TAG}-editor`;
-const DEFAULT_MODEL = "nvidia/nemotron-3.5-super-vl:free";
+const DEFAULT_MODEL = "google/gemma-4-31b-it:free";
 const SETTINGS_STORAGE_KEY = `${CARD_TAG}.settings`;
 const SPOTIFY_STORAGE_KEY = `${CARD_TAG}.spotify`;
 const MEMORY_STORAGE_KEY = `${CARD_TAG}.memories`;
