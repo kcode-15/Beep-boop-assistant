@@ -24,7 +24,12 @@ HACS cannot launch a frontend-card wizard during installation, so setup starts t
 
 Speech recognition requires a secure context (HTTPS). If you access Home Assistant over plain HTTP, voice input will be unavailable and the card falls back to text input. To enable voice, set up HTTPS (e.g. via Let's Encrypt, Nabu Casa, or a reverse proxy with a valid certificate).
 
-For higher-quality voice, you can optionally configure an ElevenLabs API key and voice ID in the setup wizard. When an API key is set, the card uses ElevenLabs Scribe for speech-to-text (recording your voice and transcribing it server-side) and ElevenLabs for text-to-speech replies. The voice ID selects which ElevenLabs voice speaks the replies. Get your API key and voice ID from [elevenlabs.io](https://elevenlabs.io). Without an ElevenLabs key, the card falls back to the browser's speech recognition and speech synthesis.
+Voice providers are configurable in the setup wizard:
+
+- **Speech-to-text**: ElevenLabs Scribe (if an ElevenLabs API key is set), Groq Whisper `whisper-large-v3-turbo` (if a free Groq API key is set — get one at console.groq.com), or the browser's built-in speech recognition as fallback.
+- **Text-to-speech**: pick a voice in the wizard — "ElevenLabs" uses your ElevenLabs voice ID, the named voices (Brian, Amy, Emma, etc.) use the free StreamElements TTS service with no key required, or "Browser default" uses built-in speech synthesis.
+
+Get ElevenLabs keys and voice IDs from [elevenlabs.io](https://elevenlabs.io). All voice processing happens in your browser via direct API calls to the respective services.
 
 ## Privacy and credentials
 

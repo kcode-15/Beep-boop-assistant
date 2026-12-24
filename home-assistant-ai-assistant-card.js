@@ -403,6 +403,8 @@ class HomeAssistantAiAssistantCard extends HTMLElement {
           "full_screen",
           "elevenlabs_api_key",
           "elevenlabs_voice_id",
+          "groq_api_key",
+          "tts_voice",
           "personalization_md",
           "updated_at",
         ];
@@ -657,8 +659,10 @@ class HomeAssistantAiAssistantCard extends HTMLElement {
 
   _startRecording() {
     if (this._listening) return;
-    if (this._config?.elevenlabs_api_key) {
-      void this._startElevenLabsRecording();
+    const sttProvider = this._config?.elevenlabs_api_key ? "elevenlabs" : this._config?.groq_api_key ? "groq" : null;
+    if (sttProvider) {
+      this._sttProvider = sttProvider;
+      void this._startMediaRecording();
       return;
     }
     const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -721,7 +725,7 @@ class HomeAssistantAiAssistantCard extends HTMLElement {
     }
   }
 
-  async _startElevenLabsRecording() {
+  async _startMediaRecording() {
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
       this._status = window.isSecureContext
         ? "Audio recording is not supported by this browser; type your question below."
@@ -774,7 +778,7 @@ class HomeAssistantAiAssistantCard extends HTMLElement {
       if (event.data.size) this._audioChunks.push(event.data);
     };
     this._mediaRecorder.onstop = () => {
-      void this._transcribeElevenLabs();
+      void this._transcribeAudio();
     };
     this._mediaRecorder.onerror = () => {
       this._listening = false;
@@ -795,6 +799,15 @@ class HomeAssistantAiAssistantCard extends HTMLElement {
     this._mediaRecorder = null;
     this._mediaStream = null;
     this._audioChunks = [];
+  }
+
+  async _transcribeAudio() {
+    const provider = this._sttProvider || "elevenlabs";
+    if (provider === "groq") {
+      await this._transcribeGroq();
+      return;
+    }
+    await this._transcribeElevenLabs();
   }
 
   async _transcribeElevenLabs() {
@@ -823,6 +836,50 @@ class HomeAssistantAiAssistantCard extends HTMLElement {
       if (!response.ok) {
         const detail = await response.text().catch(() => "");
         throw new Error(`ElevenLabs STT failed (${response.status}): ${detail.slice(0, 200)}`);
+      }
+      const data = await response.json();
+      const text = (data.text || "").trim();
+      if (text) {
+        await this._ask(text);
+      } else {
+        this._listening = false;
+        this._status = "I didn't hear anything";
+        this.render();
+      }
+    } catch (error) {
+      this._listening = false;
+      this._status = "Transcription failed";
+      this._messages.push({ role: "assistant", text: `Speech recognition failed: ${error.message}`, error: true });
+      this.render();
+    }
+  }
+
+  async _transcribeGroq() {
+    const mimeType = this._mediaRecorder?.mimeType || "audio/webm";
+    const chunks = this._audioChunks;
+    this._cleanupRecording();
+    const audioBlob = chunks.length ? new Blob(chunks, { type: mimeType }) : null;
+    if (!audioBlob || !audioBlob.size) {
+      this._listening = false;
+      this._status = "I didn't hear anything";
+      this.render();
+      return;
+    }
+    this._status = "Transcribing";
+    this.render();
+    try {
+      const form = new FormData();
+      const extension = mimeType.includes("mp4") ? "m4a" : mimeType.includes("ogg") ? "ogg" : "webm";
+      form.append("file", audioBlob, `recording.${extension}`);
+      form.append("model", "whisper-large-v3-turbo");
+      const response = await fetch("https://api.groq.com/openai/v1/audio/transcriptions", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${this._config.groq_api_key}` },
+        body: form,
+      });
+      if (!response.ok) {
+        const detail = await response.text().catch(() => "");
+        throw new Error(`Groq STT failed (${response.status}): ${detail.slice(0, 200)}`);
       }
       const data = await response.json();
       const text = (data.text || "").trim();
@@ -997,14 +1054,47 @@ class HomeAssistantAiAssistantCard extends HTMLElement {
   }
 
   _speak(text) {
-    if (this._config?.elevenlabs_api_key && this._config?.elevenlabs_voice_id) {
-      this._speakElevenLabs(text);
+    const ttsVoice = this._config?.tts_voice;
+    if (ttsVoice === "elevenlabs" && this._config?.elevenlabs_api_key && this._config?.elevenlabs_voice_id) {
+      void this._speakElevenLabs(text);
+      return;
+    }
+    if (ttsVoice && ttsVoice !== "elevenlabs" && ttsVoice !== "browser") {
+      void this._speakStreamElements(text, ttsVoice);
+      return;
+    }
+    if (!ttsVoice && this._config?.elevenlabs_api_key && this._config?.elevenlabs_voice_id) {
+      void this._speakElevenLabs(text);
       return;
     }
     if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) return;
     window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(text);
     window.speechSynthesis.speak(utterance);
+  }
+
+  _browserSpeak(text) {
+    if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) return;
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(text);
+    window.speechSynthesis.speak(utterance);
+  }
+
+  async _speakStreamElements(text, voice) {
+    try {
+      window.speechSynthesis?.cancel();
+      const url = `https://api.streamelements.com/kappa/v2/speech?voice=${encodeURIComponent(voice)}&text=${encodeURIComponent(text)}`;
+      const response = await fetch(url);
+      if (!response.ok) throw new Error(`TTS failed (${response.status})`);
+      const blob = await response.blob();
+      const objectUrl = URL.createObjectURL(blob);
+      const audio = new Audio(objectUrl);
+      audio.onended = () => URL.revokeObjectURL(objectUrl);
+      audio.onerror = () => URL.revokeObjectURL(objectUrl);
+      await audio.play();
+    } catch {
+      this._browserSpeak(text);
+    }
   }
 
   async _speakElevenLabs(text) {
@@ -1066,6 +1156,8 @@ class HomeAssistantAiAssistantCard extends HTMLElement {
       full_screen: config.full_screen ?? false,
       elevenlabs_api_key: config.elevenlabs_api_key,
       elevenlabs_voice_id: config.elevenlabs_voice_id,
+      groq_api_key: config.groq_api_key,
+      tts_voice: config.tts_voice,
       personalization_md: config.personalization_md,
       updated_at: updatedAt,
     };
@@ -1108,6 +1200,8 @@ class HomeAssistantAiAssistantEditor extends HTMLElement {
       full_screen: String(this._config.full_screen ?? "false"),
       elevenlabs_api_key: this._config.elevenlabs_api_key || "",
       elevenlabs_voice_id: this._config.elevenlabs_voice_id || "",
+      groq_api_key: this._config.groq_api_key || "",
+      tts_voice: this._config.tts_voice || "",
     };
     this._step = 0;
     this.render();
@@ -1190,6 +1284,41 @@ class HomeAssistantAiAssistantEditor extends HTMLElement {
     this._field(parent, "elevenlabs_voice_id", "ElevenLabs voice ID", {
       placeholder: "e.g. 21m00Tcm4TlvDq8ikWAM",
     });
+    this._field(parent, "groq_api_key", "Groq API key (optional, free speech-to-text)", {
+      type: "password",
+      placeholder: "gsk_…",
+    });
+    parent.append(element("p", "notice", "Speech-to-text priority: ElevenLabs key → Groq key → browser. Groq offers a free tier — get a key at console.groq.com."));
+    const ttsLabel = element("label", "", "Text-to-speech voice");
+    const ttsSelect = element("select");
+    ttsSelect.name = "tts_voice";
+    const ttsVoices = [
+      ["", "Browser default"],
+      ["elevenlabs", "ElevenLabs (uses key + voice ID above)"],
+      ["Brian", "Brian — male, US (deep)"],
+      ["Amy", "Amy — female, British"],
+      ["Emma", "Emma — female, US (young)"],
+      ["Geraint", "Geraint — male, Welsh/British"],
+      ["Russell", "Russell — male, Australian"],
+      ["Nicole", "Nicole — female, Australian"],
+      ["Justin", "Justin — male, US (young)"],
+      ["Matthew", "Matthew — male, US (deep)"],
+      ["Ivy", "Ivy — female, US (young)"],
+      ["Joanna", "Joanna — female, US"],
+      ["Kendra", "Kendra — female, US (southern)"],
+      ["Kimberly", "Kimberly — female, US"],
+      ["Salli", "Salli — female, US"],
+      ["Raveena", "Raveena — female, Indian"],
+      ["Joey", "Joey — male, US"],
+    ];
+    for (const [val, text] of ttsVoices) {
+      const opt = element("option", "", text);
+      opt.value = val;
+      opt.selected = (this._draft.tts_voice ?? "") === val;
+      ttsSelect.append(opt);
+    }
+    parent.append(ttsLabel, ttsSelect);
+    parent.append(element("p", "notice", "Named voices use the free StreamElements TTS service (no key needed). Pick \"ElevenLabs\" to use your ElevenLabs voice ID."));
     const storageNotice = this.browserSettings
       ? "This is a frontend card: settings opened here are saved in this browser's local storage and the key is sent to OpenRouter from your browser."
       : "This is a frontend card: the key is saved in this dashboard's card configuration and sent from your browser to OpenRouter.";
@@ -1255,6 +1384,8 @@ class HomeAssistantAiAssistantEditor extends HTMLElement {
       full_screen: this._draft.full_screen === "true",
       elevenlabs_api_key: this._draft.elevenlabs_api_key?.trim() || undefined,
       elevenlabs_voice_id: this._draft.elevenlabs_voice_id?.trim() || undefined,
+      groq_api_key: this._draft.groq_api_key?.trim() || undefined,
+      tts_voice: this._draft.tts_voice || undefined,
       personalization_md: createPersonalization(this._draft),
       _settings_updated_at: Date.now(),
     };
