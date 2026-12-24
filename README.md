@@ -2,6 +2,8 @@
 
 Beep Boop is a full-dashboard Lovelace voice assistant with a matte-black screen, soft blue eyes, clock/date header, and microphone control inspired by the supplied Alexa-replacement screenshot. Hold the card or microphone to speak, or type a question. Beep Boop sends the request to an OpenRouter model, speaks and displays the answer, and can call Home Assistant services.
 
+For the best experience, add Beep Boop to a **panel** dashboard view (Settings → Dashboards → Add Dashboard → view type: Panel) so it fills the entire screen edge-to-edge. You can also enable **Full screen mode** in the setup wizard to remove the card border radius.
+
 ## Install
 
 1. Add this repository to HACS as a custom **Dashboard** repository.
@@ -20,7 +22,7 @@ HACS cannot launch a frontend-card wizard during installation, so setup starts t
 - Routine light, switch, fan, media, and input-boolean controls can run without another prompt. Locks, covers, alarms, scripts, climate controls, scenes, and all other services require confirmation.
 - Service calls are limited to supported domains, existing entities, and services Home Assistant exposes.
 
-Speech recognition depends on browser support and microphone permission. Use a secure Home Assistant connection (HTTPS) for microphone access.
+Speech recognition requires a secure context (HTTPS). If you access Home Assistant over plain HTTP, voice input will be unavailable and the card falls back to text input. To enable voice, set up HTTPS (e.g. via Let's Encrypt, Nabu Casa, or a reverse proxy with a valid certificate).
 
 ## Privacy and credentials
 

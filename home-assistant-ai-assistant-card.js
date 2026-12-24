@@ -56,6 +56,14 @@ const CARD_STYLE = `
     display: flex;
     flex-direction: column;
   }
+  ha-card.full-screen {
+    border-radius: 0;
+    min-height: 100vh;
+  }
+  ha-card.full-screen .screen {
+    padding-top: 56px;
+    padding-bottom: 56px;
+  }
   .screen {
     box-sizing: border-box;
     display: flex;
@@ -389,6 +397,7 @@ class HomeAssistantAiAssistantCard extends HTMLElement {
           "style",
           "home_notes",
           "language",
+          "full_screen",
           "personalization_md",
           "updated_at",
         ];
@@ -446,6 +455,7 @@ class HomeAssistantAiAssistantCard extends HTMLElement {
     const style = element("style");
     style.textContent = CARD_STYLE;
     const card = element("ha-card");
+    if (this._config?.full_screen) card.classList.add("full-screen");
     if (!this._config?.api_key || this._settingsOpen) {
       const setup = element("main", "setup-screen");
       const heading = element("header", "setup-heading");
@@ -631,7 +641,9 @@ class HomeAssistantAiAssistantCard extends HTMLElement {
   _startRecording() {
     const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!Recognition) {
-      this._status = "Speech recognition is unavailable; type your question below.";
+      this._status = window.isSecureContext
+        ? "Speech recognition is not supported by this browser; type your question below."
+        : "Voice requires HTTPS — type your question below or set up HTTPS.";
       this._showTextInput = true;
       this.render();
       return;
@@ -868,6 +880,7 @@ class HomeAssistantAiAssistantCard extends HTMLElement {
       style: config.style,
       home_notes: config.home_notes,
       language: config.language,
+      full_screen: config.full_screen ?? false,
       personalization_md: config.personalization_md,
       updated_at: updatedAt,
     };
@@ -907,6 +920,7 @@ class HomeAssistantAiAssistantEditor extends HTMLElement {
       style: this._config.style || "friendly and concise",
       home_notes: this._config.home_notes || "",
       language: this._config.language || "",
+      full_screen: String(this._config.full_screen ?? "false"),
     };
     this._step = 0;
     this.render();
@@ -971,10 +985,23 @@ class HomeAssistantAiAssistantEditor extends HTMLElement {
     });
     this._field(parent, "model", "Model ID", { placeholder: DEFAULT_MODEL });
     this._field(parent, "language", "Speech recognition language (optional)", { placeholder: "Browser default, e.g. en-US" });
+    const fsLabel = element("label", "", "Full screen mode");
+    const fsSelect = element("select");
+    fsSelect.name = "full_screen";
+    for (const [val, text] of [["false", "No — fit inside dashboard card"], ["true", "Yes — fill entire screen"]]) {
+      const opt = element("option", "", text);
+      opt.value = val;
+      opt.selected = String(this._draft.full_screen ?? this._config.full_screen ?? "false") === val;
+      fsSelect.append(opt);
+    }
+    parent.append(fsLabel, fsSelect);
     const storageNotice = this.browserSettings
       ? "This is a frontend card: settings opened here are saved in this browser's local storage and the key is sent to OpenRouter from your browser."
       : "This is a frontend card: the key is saved in this dashboard's card configuration and sent from your browser to OpenRouter.";
-    parent.append(element("p", "notice", `${storageNotice} Use a dedicated key with a spending limit. OpenRouter may process your question, personalization, and the names/states of supported entities. Browser speech recognition may also use your browser vendor's speech service.`));
+    const secureNote = window.isSecureContext
+      ? ""
+      : " Voice recognition requires HTTPS — you are on HTTP, so speech-to-text will be unavailable. Use the text input instead, or set up HTTPS.";
+    parent.append(element("p", "notice", `${storageNotice} Use a dedicated key with a spending limit. OpenRouter may process your question, personalization, and the names/states of supported entities. Browser speech recognition may also use your browser vendor's speech service.${secureNote}`));
   }
 
   _renderPersonalization(parent) {
@@ -1030,6 +1057,7 @@ class HomeAssistantAiAssistantEditor extends HTMLElement {
       style: this._draft.style,
       home_notes: this._draft.home_notes.trim(),
       language: this._draft.language.trim(),
+      full_screen: this._draft.full_screen === "true",
       personalization_md: createPersonalization(this._draft),
       _settings_updated_at: Date.now(),
     };
