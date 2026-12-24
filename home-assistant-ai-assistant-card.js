@@ -113,6 +113,9 @@ const CARD_STYLE = `
     padding: 56px clamp(16px, 4vw, 48px) 56px;
     text-align: center;
     overflow: hidden;
+    background:
+      radial-gradient(ellipse 60% 42% at 50% 30%, #20333d 0%, transparent 70%),
+      radial-gradient(ellipse 80% 50% at 50% 110%, #17242c 0%, transparent 70%);
   }
   .setup-screen {
     --primary-text-color: #f5f5f5;
@@ -161,6 +164,9 @@ const CARD_STYLE = `
     padding: 0 24px;
     color: #f5f5f5;
     box-sizing: border-box;
+    background: linear-gradient(#111214ee, #11121400);
+    backdrop-filter: blur(6px);
+    z-index: 2;
   }
   .brand-name {
     position: absolute;
@@ -199,13 +205,54 @@ const CARD_STYLE = `
     user-select: none;
   }
   .eye {
+    position: relative;
+    overflow: hidden;
     width: clamp(82px, 16vw, 132px);
     height: clamp(100px, 20vh, 160px);
     border-radius: 44%;
-    background: #80c9e7;
+    background: linear-gradient(160deg, #9fdcf2 0%, #80c9e7 55%, #5fb2d9 100%);
+    box-shadow: 0 0 44px #80c9e733, inset 0 -10px 24px #2e7ea633;
     transform: scaleY(.96);
-    transition: transform .22s ease, opacity .22s ease;
+    transition: transform .22s ease, opacity .22s ease, box-shadow .3s ease;
     flex-shrink: 0;
+  }
+  .eye::before {
+    content: "";
+    position: absolute;
+    top: 10%;
+    left: 16%;
+    width: 32%;
+    height: 16%;
+    border-radius: 50%;
+    background: #e8f7fd;
+    opacity: .55;
+    filter: blur(3px);
+    transform: rotate(-18deg);
+    pointer-events: none;
+  }
+  .pupil {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 44%;
+    height: 44%;
+    border-radius: 50%;
+    background: radial-gradient(circle at 38% 32%, #2f7ea6 0%, #11405c 62%, #0a2438 100%);
+    box-shadow: 0 0 14px #0a2438aa;
+    transform: translate(-50%, -50%);
+    animation: wander 7s ease-in-out infinite;
+    will-change: transform;
+  }
+  .eye:nth-child(2) .pupil { animation-duration: 8.6s; animation-delay: -4.2s; }
+  .eyes.gazing .pupil { animation-play-state: paused; }
+  @keyframes wander {
+    0%, 100% { transform: translate(-50%, -50%) translate(0, 0); }
+    14% { transform: translate(-50%, -50%) translate(13px, -9px); }
+    28% { transform: translate(-50%, -50%) translate(-11px, -15px); }
+    42% { transform: translate(-50%, -50%) translate(-15px, 7px); }
+    56% { transform: translate(-50%, -50%) translate(9px, 13px); }
+    70% { transform: translate(-50%, -50%) translate(14px, -5px); }
+    84% { transform: translate(-50%, -50%) translate(-9px, 11px); }
   }
   .listening .eye { animation: pulse 1s ease-in-out infinite alternate; }
   .thinking .eye { animation: think 1.25s ease-in-out infinite alternate; }
@@ -241,7 +288,14 @@ const CARD_STYLE = `
     background: #191b1e;
     color: inherit;
     font: inherit;
+    transition: border-color .15s ease, box-shadow .15s ease;
   }
+  input:focus { outline: none; border-color: #80c9e7; box-shadow: 0 0 0 3px #80c9e722; }
+  input::placeholder { color: #666e75; }
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-thumb { background: #34383c; border-radius: 4px; }
+  ::-webkit-scrollbar-thumb:hover { background: #4a5057; }
+  ::-webkit-scrollbar-track { background: transparent; }
   button {
     border: 0;
     border-radius: 12px;
@@ -252,8 +306,13 @@ const CARD_STYLE = `
     font-weight: 650;
     cursor: pointer;
     flex-shrink: 0;
+    transition: filter .15s ease, transform .1s ease, box-shadow .15s ease;
   }
+  button:hover { filter: brightness(1.1); }
+  button:active { transform: scale(.97); }
+  button:focus-visible { outline: 2px solid #f5f5f5; outline-offset: 2px; }
   button.secondary { background: #292c30; color: inherit; }
+  button.secondary:hover { background: #34383c; filter: none; }
   button:disabled { cursor: wait; opacity: .55; }
   button.mic-button {
     position: absolute;
@@ -269,6 +328,7 @@ const CARD_STYLE = `
     color: #111214;
   }
   button.mic-button svg { width: 21px; height: 21px; }
+  button.mic-button:hover { transform: scale(1.08); }
   button.mic-button.listening { animation: mic-pulse 1s ease-in-out infinite alternate; }
   button.settings { padding: 8px 12px; background: #292c30; color: inherit; font-size: 13px; }
   @keyframes mic-pulse { to { box-shadow: 0 0 0 8px #80c9e744; } }
@@ -277,7 +337,8 @@ const CARD_STYLE = `
     padding: 13px;
     border: 1px solid #80c9e7;
     border-radius: 16px;
-    background: #1b2226;
+    background: linear-gradient(160deg, #1e2a30, #1b2226);
+    box-shadow: 0 6px 24px #0006;
     text-align: left;
     flex-shrink: 0;
     width: min(720px, 100%);
@@ -304,7 +365,12 @@ const CARD_STYLE = `
     height: clamp(140px, 30vh, 220px);
     border-radius: 12px;
     object-fit: cover;
-    box-shadow: 0 8px 32px #0009;
+    box-shadow: 0 8px 32px #0009, 0 0 40px #80c9e722;
+    animation: art-float 5s ease-in-out infinite;
+  }
+  @keyframes art-float {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-8px); }
   }
   .music-track { margin: 8px 0 0; font-size: clamp(18px, 2.6vw, 26px); font-weight: 700; }
   .music-artist { margin: 0; color: #80c9e7; font-size: 14px; }
@@ -330,6 +396,9 @@ const CARD_STYLE = `
     color: #f5f5f5;
   }
   .music-btn svg { width: 24px; height: 24px; }
+  .music-btn:hover { background: #3a3f45; filter: none; }
+  .music-btn.play { background: #80c9e7; color: #101214; }
+  .music-btn.play:hover { background: #9fdcf2; filter: none; }
   .music-device { margin: 6px 0 0; color: #aeb3b8; font-size: 12px; }
   .music-hint { margin: 4px 0 0; color: #666e75; font-size: 12px; }
   button.music-toggle { color: #80c9e7; }
@@ -635,6 +704,7 @@ class HomeAssistantAiAssistantCard extends HTMLElement {
     window.removeEventListener("pointerup", this._windowPointerUp);
     window.removeEventListener("pointercancel", this._windowPointerUp);
     clearTimeout(this._pressTimer);
+    clearTimeout(this._gazeTimer);
     clearInterval(this._clockTimer);
     clearInterval(this._spotifyPollTimer);
     clearInterval(this._progressTimer);
@@ -732,6 +802,8 @@ class HomeAssistantAiAssistantCard extends HTMLElement {
       screen.append(this._musicView());
       screen.append(this._micButton());
       screen.addEventListener("pointerdown", (event) => this._onPointerDown(event));
+    screen.addEventListener("pointermove", (event) => this._updateEyeGaze(event));
+    screen.addEventListener("pointerleave", () => this._releaseEyeGaze());
       card.append(screen);
       this.shadowRoot.append(style, card);
       return;
@@ -739,7 +811,11 @@ class HomeAssistantAiAssistantCard extends HTMLElement {
 
     const eyes = element("div", `eyes${this._listening ? " listening" : ""}${this._busy ? " thinking" : ""}`);
     eyes.setAttribute("aria-hidden", "true");
-    eyes.append(element("span", "eye"), element("span", "eye"));
+    for (let i = 0; i < 2; i += 1) {
+      const eye = element("div", "eye");
+      eye.append(element("span", "pupil"));
+      eyes.append(eye);
+    }
     screen.append(eyes, element("p", "hint", this._hintText()));
 
     const latestQuestionIndex = this._messages.reduce(
@@ -785,8 +861,35 @@ class HomeAssistantAiAssistantCard extends HTMLElement {
     screen.append(this._micButton());
 
     screen.addEventListener("pointerdown", (event) => this._onPointerDown(event));
+    screen.addEventListener("pointermove", (event) => this._updateEyeGaze(event));
+    screen.addEventListener("pointerleave", () => this._releaseEyeGaze());
     card.append(screen);
     this.shadowRoot.append(style, card);
+  }
+
+  _updateEyeGaze(event) {
+    const eyes = this.shadowRoot.querySelector(".eyes");
+    if (!eyes) return;
+    const rect = eyes.getBoundingClientRect();
+    const dx = event.clientX - (rect.left + rect.width / 2);
+    const dy = event.clientY - (rect.top + rect.height / 2);
+    const dist = Math.hypot(dx, dy) || 1;
+    const gx = (dx / dist) * 16;
+    const gy = (dy / dist) * 12;
+    eyes.classList.add("gazing");
+    for (const pupil of eyes.querySelectorAll(".pupil")) {
+      pupil.style.transform = `translate(-50%, -50%) translate(${gx}px, ${gy}px)`;
+    }
+    clearTimeout(this._gazeTimer);
+    this._gazeTimer = window.setTimeout(() => this._releaseEyeGaze(), 2600);
+  }
+
+  _releaseEyeGaze() {
+    clearTimeout(this._gazeTimer);
+    const eyes = this.shadowRoot.querySelector(".eyes");
+    if (!eyes) return;
+    eyes.classList.remove("gazing");
+    for (const pupil of eyes.querySelectorAll(".pupil")) pupil.style.transform = "";
   }
 
   _micButton() {
