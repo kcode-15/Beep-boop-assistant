@@ -372,6 +372,9 @@ class HomeAssistantAiAssistantCard extends HTMLElement {
     this._listening = false;
     this._pressTimer = null;
     this._recognition = null;
+    this._mediaRecorder = null;
+    this._mediaStream = null;
+    this._audioChunks = [];
     this._submitAfterStop = false;
     this._messages = [];
     this._pendingActions = [];
@@ -445,6 +448,13 @@ class HomeAssistantAiAssistantCard extends HTMLElement {
     clearTimeout(this._pressTimer);
     clearInterval(this._clockTimer);
     this._recognition?.abort();
+    if (this._mediaRecorder && this._mediaRecorder.state !== "inactive") {
+      try { this._mediaRecorder.stop(); } catch {}
+    }
+    this._mediaStream?.getTracks().forEach((track) => track.stop());
+    this._mediaRecorder = null;
+    this._mediaStream = null;
+    this._audioChunks = [];
   }
 
   getCardSize() {
@@ -634,6 +644,11 @@ class HomeAssistantAiAssistantCard extends HTMLElement {
     clearTimeout(this._pressTimer);
     if (!this._listening) return;
     this._listening = false;
+    if (this._mediaRecorder && this._mediaRecorder.state !== "inactive") {
+      this._status = "Transcribing";
+      this._mediaRecorder.stop();
+      return;
+    }
     this._submitAfterStop = true;
     this._status = "Finishing";
     this._recognition?.stop();
@@ -641,6 +656,11 @@ class HomeAssistantAiAssistantCard extends HTMLElement {
   }
 
   _startRecording() {
+    if (this._listening) return;
+    if (this._config?.elevenlabs_api_key) {
+      void this._startElevenLabsRecording();
+      return;
+    }
     const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!Recognition) {
       this._status = window.isSecureContext
@@ -698,6 +718,126 @@ class HomeAssistantAiAssistantCard extends HTMLElement {
       this._status = "Could not start the microphone";
       this._showTextInput = true;
       this._addMessage("assistant", error.message || "Check microphone permissions.", true);
+    }
+  }
+
+  async _startElevenLabsRecording() {
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
+      this._status = window.isSecureContext
+        ? "Audio recording is not supported by this browser; type your question below."
+        : "Voice requires HTTPS — type your question below or set up HTTPS.";
+      this._showTextInput = true;
+      this.render();
+      return;
+    }
+    this._listening = true;
+    this._submitAfterStop = false;
+    this._status = "Listening";
+    this.render();
+    let stream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch (error) {
+      this._listening = false;
+      this._status = error.name === "NotAllowedError" ? "Microphone permission denied" : "Could not access microphone";
+      this._showTextInput = true;
+      this.render();
+      return;
+    }
+    if (this._submitAfterStop) {
+      stream.getTracks().forEach((track) => track.stop());
+      this._submitAfterStop = false;
+      this._listening = false;
+      this._status = "Ready";
+      this.render();
+      return;
+    }
+    this._mediaStream = stream;
+    const mimeType = MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
+      ? "audio/webm;codecs=opus"
+      : MediaRecorder.isTypeSupported("audio/mp4")
+        ? "audio/mp4"
+        : "";
+    try {
+      this._mediaRecorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+    } catch {
+      stream.getTracks().forEach((track) => track.stop());
+      this._mediaStream = null;
+      this._listening = false;
+      this._status = "Could not start audio recording";
+      this._showTextInput = true;
+      this.render();
+      return;
+    }
+    this._audioChunks = [];
+    this._mediaRecorder.ondataavailable = (event) => {
+      if (event.data.size) this._audioChunks.push(event.data);
+    };
+    this._mediaRecorder.onstop = () => {
+      void this._transcribeElevenLabs();
+    };
+    this._mediaRecorder.onerror = () => {
+      this._listening = false;
+      this._status = "Recording failed";
+      this._showTextInput = true;
+      this._cleanupRecording();
+      this.render();
+    };
+    this._mediaRecorder.start();
+    this.render();
+  }
+
+  _cleanupRecording() {
+    if (this._mediaRecorder && this._mediaRecorder.state !== "inactive") {
+      try { this._mediaRecorder.stop(); } catch {}
+    }
+    this._mediaStream?.getTracks().forEach((track) => track.stop());
+    this._mediaRecorder = null;
+    this._mediaStream = null;
+    this._audioChunks = [];
+  }
+
+  async _transcribeElevenLabs() {
+    const mimeType = this._mediaRecorder?.mimeType || "audio/webm";
+    const chunks = this._audioChunks;
+    this._cleanupRecording();
+    const audioBlob = chunks.length ? new Blob(chunks, { type: mimeType }) : null;
+    if (!audioBlob || !audioBlob.size) {
+      this._listening = false;
+      this._status = "I didn't hear anything";
+      this.render();
+      return;
+    }
+    this._status = "Transcribing";
+    this.render();
+    try {
+      const form = new FormData();
+      const extension = mimeType.includes("mp4") ? "m4a" : "webm";
+      form.append("file", audioBlob, `recording.${extension}`);
+      form.append("model_id", "scribe_v1");
+      const response = await fetch("https://api.elevenlabs.io/v1/speech-to-text", {
+        method: "POST",
+        headers: { "xi-api-key": this._config.elevenlabs_api_key },
+        body: form,
+      });
+      if (!response.ok) {
+        const detail = await response.text().catch(() => "");
+        throw new Error(`ElevenLabs STT failed (${response.status}): ${detail.slice(0, 200)}`);
+      }
+      const data = await response.json();
+      const text = (data.text || "").trim();
+      if (text) {
+        await this._ask(text);
+      } else {
+        this._listening = false;
+        this._status = "I didn't hear anything";
+        this.render();
+      }
+    } catch (error) {
+      this._listening = false;
+      this._status = "Transcription failed";
+      this._messages.push({ role: "assistant", text: `Speech recognition failed: ${error.message}`, error: true });
+      this.render();
     }
   }
 
@@ -1042,7 +1182,7 @@ class HomeAssistantAiAssistantEditor extends HTMLElement {
       fsSelect.append(opt);
     }
     parent.append(fsLabel, fsSelect);
-    parent.append(element("p", "notice", "ElevenLabs voice (optional) — leave blank to use browser speech."));
+    parent.append(element("p", "notice", "ElevenLabs voice (optional) — API key enables ElevenLabs speech-to-text and text-to-speech. Voice ID is for text-to-speech; leave both blank to use browser defaults."));
     this._field(parent, "elevenlabs_api_key", "ElevenLabs API key", {
       type: "password",
       placeholder: "xi-…",
