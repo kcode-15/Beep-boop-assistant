@@ -1,6 +1,6 @@
 const CARD_TAG = "home-assistant-ai-assistant-card";
 const EDITOR_TAG = `${CARD_TAG}-editor`;
-const DEFAULT_MODEL = "google/gemma-4-31b-it:free";
+const DEFAULT_MODEL = "nvidia/nemotron-3.5-super-vl:free";
 const SETTINGS_STORAGE_KEY = `${CARD_TAG}.settings`;
 const SPOTIFY_STORAGE_KEY = `${CARD_TAG}.spotify`;
 const MEMORY_STORAGE_KEY = `${CARD_TAG}.memories`;
@@ -425,6 +425,7 @@ const EDITOR_STYLE = `
   button { padding: 9px 15px; border: 0; border-radius: 8px; background: var(--primary-color, #03a9f4); color: white; font: inherit; cursor: pointer; }
   button.secondary { background: var(--secondary-background-color, #e8e8e8); color: inherit; }
   .notice { padding: 10px; border-radius: 8px; background: var(--secondary-background-color, #eee); font-size: 13px; }
+  .model-reset { margin: -6px 0 10px; padding: 6px 10px; font-size: 12px; }
   .spotify-uri {
     display: block;
     margin: 6px 0 10px;
@@ -2066,6 +2067,14 @@ class HomeAssistantAiAssistantEditor extends HTMLElement {
       placeholder: "sk-or-v1-…",
     });
     this._field(parent, "model", "Model ID", { placeholder: DEFAULT_MODEL });
+    const resetModel = element("button", "secondary model-reset", `Reset to default (${DEFAULT_MODEL})`);
+    resetModel.type = "button";
+    resetModel.addEventListener("click", () => {
+      const input = parent.querySelector('input[name="model"]');
+      if (input) input.value = DEFAULT_MODEL;
+      this._draft.model = DEFAULT_MODEL;
+    });
+    parent.append(resetModel);
     this._field(parent, "language", "Speech recognition language (optional)", { placeholder: "Browser default, e.g. en-US" });
     const fsLabel = element("label", "", "Full screen mode");
     const fsSelect = element("select");
