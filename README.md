@@ -19,8 +19,15 @@ HACS cannot launch a frontend-card wizard during installation, so setup starts t
 - Press and hold the card background or microphone button to record; release to send the recognized speech.
 - Type into the question box when voice recognition is unavailable or not preferred.
 - Replies appear on screen and are spoken using ElevenLabs text-to-speech (if configured) or the browser's built-in speech synthesis.
-- Spotify integration: enter a Spotify Client ID in the setup wizard, register the shown Redirect URI in your Spotify app settings, then connect via the music note button. Ask Beep Boop to play songs, artists, albums, or playlists, or use "skip", "pause", "resume". A now-playing card shows album art, track info, progress, and transport controls. Playback control requires Spotify Premium.
-- Routine light, switch, fan, media, and input-boolean controls can run without another prompt. Locks, covers, alarms, scripts, climate controls, scenes, and all other services require confirmation.
+- Spotify integration: enter a Spotify Client ID in the setup wizard, register the shown Redirect URI in your Spotify app settings, then connect via the music note button. Ask Beep Boop to play songs, artists, albums, or playlists, or use "skip", "pause", "resume". A now-playing card shows album art, track info, progress, and transport controls. Playback control requires Spotify Premium. You can also queue tracks and set volume by voice.
+- **Memory**: Beep Boop remembers facts you share ("my favorite band is X", "remember that I like dark humor") across sessions. Memories live in browser local storage — view and delete them in Settings → Personalization, or say "forget that" out loud.
+- **Web search**: enable it in the setup wizard to let OpenRouter's web plugin answer questions about current events and look things up.
+- **Weather**: enter your home city in the setup wizard and Beep Boop gets live weather (via Open-Meteo, no key needed) injected into every answer.
+- **Context**: the card sends recent conversation history (last 20 messages), the current date/time, now-playing track, weather, and memories to the model so answers stay coherent.
+- **HA Assist bridge**: when your Home Assistant has a conversation agent configured, Beep Boop can delegate requests to it — unlocking every integration Assist knows about (calendars, todo apps, etc.).
+- **Navigate & images**: ask it to open a dashboard page ("take me to the kitchen view") or show pictures ("what does the Eiffel Tower look like" — pulls from Wikipedia).
+- **More devices**: timers, todo lists, vacuums, counters, input helpers (text/number/select/datetime), buttons, updates, and notifications can all be controlled — notifications and update installs always ask for confirmation first.
+- Routine light, switch, fan, media, timer, todo, vacuum, and input-boolean controls can run without another prompt. Locks, covers, alarms, scripts, climate controls, scenes, and all other services require confirmation.
 - Service calls are limited to supported domains, existing entities, and services Home Assistant exposes.
 
 Speech recognition requires a secure context (HTTPS). If you access Home Assistant over plain HTTP, voice input will be unavailable and the card falls back to text input. To enable voice, set up HTTPS (e.g. via Let's Encrypt, Nabu Casa, or a reverse proxy with a valid certificate).
