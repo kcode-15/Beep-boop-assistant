@@ -1,6 +1,6 @@
 const CARD_TAG = "home-assistant-ai-assistant-card";
 const EDITOR_TAG = `${CARD_TAG}-editor`;
-const DEFAULT_MODEL = "openrouter/free";
+const DEFAULT_MODEL = "nvidia/nemotron-3.5-super-vl:free";
 const SETTINGS_STORAGE_KEY = `${CARD_TAG}.settings`;
 const SPOTIFY_STORAGE_KEY = `${CARD_TAG}.spotify`;
 const MEMORY_STORAGE_KEY = `${CARD_TAG}.memories`;
@@ -510,7 +510,12 @@ function actionRisk(action) {
 
 function parseAssistantResponse(content) {
   if (typeof content !== "string") throw new Error("The AI returned an empty response.");
-  const cleaned = content.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
+  const cleaned = content.trim()
+    .replace(/<think>[\s\S]*?<\/think>/gi, "")
+    .replace(/<reasoning>[\s\S]*?<\/reasoning>/gi, "")
+    .replace(/^```(?:json)?\s*/i, "")
+    .replace(/\s*```$/, "")
+    .trim();
   let result;
   try {
     result = JSON.parse(cleaned);
@@ -1726,7 +1731,11 @@ class HomeAssistantAiAssistantCard extends HTMLElement {
         "Content-Type": "application/json",
         "X-Title": "Beep Boop Home Assistant Assistant",
       },
-      body: JSON.stringify({ model, messages }),
+      body: JSON.stringify({
+        model,
+        messages,
+        reasoning: { effort: "low" },
+      }),
     });
     if (!response.ok) {
       let detail = "";

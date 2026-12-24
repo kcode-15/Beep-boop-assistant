@@ -9,7 +9,7 @@ For the best experience, add Beep Boop to a **panel** dashboard view (Settings â
 1. Add this repository to HACS as a custom **Dashboard** repository.
 2. Install **Beep Boop** and reload the browser.
 3. Add a **Beep Boop** card to a dashboard tab. The first launch takes you through a three-step setup wizard if the card is not configured yet.
-4. Enter an OpenRouter API key and model ID. The default `openrouter/free` routes to a currently available free model; free model availability and limits are controlled by OpenRouter.
+4. Enter an OpenRouter API key and model ID. The default `nvidia/nemotron-3.5-super-vl:free` is currently the strongest free model on OpenRouter; free model availability and limits are controlled by OpenRouter. `openrouter/free` also works and auto-routes to an available free model.
 5. Answer the personalization questions, review the generated Markdown, and save.
 
 HACS cannot launch a frontend-card wizard during installation, so setup starts the first time the card is launched. Select **Settings** on the card any time to run the wizard again.
