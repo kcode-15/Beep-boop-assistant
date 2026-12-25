@@ -46,25 +46,11 @@ const ALLOWED_DOMAINS = new Set([
   "siren", "switch", "timer", "todo", "update", "vacuum", "valve",
   "water_heater",
 ]);
-const LOW_RISK_SERVICES = {
-  counter: new Set(["increment", "decrement", "reset", "set_value"]),
-  fan: new Set(["turn_on", "turn_off", "toggle"]),
-  input_boolean: new Set(["turn_on", "turn_off", "toggle"]),
-  input_datetime: new Set(["set_datetime", "set_value"]),
-  input_number: new Set(["set_value"]),
-  input_select: new Set(["select_option", "select_first", "select_last", "select_next", "select_previous"]),
-  input_text: new Set(["set_value"]),
-  light: new Set(["turn_on", "turn_off", "toggle"]),
-  media_player: new Set([
-    "media_next_track", "media_play", "media_play_pause",
-    "media_previous_track", "media_stop", "media_pause",
-    "turn_off", "turn_on", "volume_down", "volume_mute", "volume_up",
-  ]),
-  switch: new Set(["turn_on", "turn_off", "toggle"]),
-  timer: new Set(["start", "pause", "finish", "cancel"]),
-  todo: new Set(["add_item", "remove_item", "update_item", "move_item", "get_items"]),
-  vacuum: new Set(["start", "pause", "stop", "return_to_base", "clean_spot", "locate"]),
-};
+const READ_ONLY_DOMAINS = new Set([
+  "sensor", "binary_sensor", "device_tracker", "person", "weather",
+  "sun", "zone",
+]);
+const CONTEXT_DOMAINS = new Set([...ALLOWED_DOMAINS, ...READ_ONLY_DOMAINS]);
 
 /* ---------------- utils ---------------- */
 
@@ -112,9 +98,7 @@ function parseAssistantResponse(content) {
   };
 }
 
-function actionRisk(action) {
-  return !LOW_RISK_SERVICES[action.domain]?.has(action.service);
-}
+const SPOTIFY_ACTION_TYPES = new Set(["search_play", "play", "next", "previous", "pause", "resume", "queue", "volume"]);
 
 function loadJSON(key, fallback) {
   try {
@@ -383,10 +367,10 @@ async function ask(question) {
     if (result.memory) addMemory(result.memory);
     if (result.forget_memory) forgetMemory(result.forget_memory);
     await runActions(result.actions);
-    await runSpotifyAction(result.spotify);
+    queueSpotifyAction(result.spotify);
     if (result.navigate) navigate(result.navigate);
     if (result.image) await showWikiImage(result.image);
-    if (result.assist) await runAssistAction(result.assist);
+    queueAssistAction(result.assist);
     if (result.sports) await showScoreboard(result.sports);
     setStatus(state.pendingActions.length ? "Action needs confirmation" : "Ready");
   } catch (error) {
@@ -437,7 +421,12 @@ async function weatherContext() {
 
 async function requestAssistant(question) {
   const entities = Object.values(state.hass?.states || {})
-    .filter((s) => ALLOWED_DOMAINS.has(s.entity_id.split(".")[0]))
+    .filter((s) => {
+      const domain = s.entity_id.split(".")[0];
+      return CONTEXT_DOMAINS.has(domain) && domain !== "update";
+    })
+    .sort((a, b) => Number(READ_ONLY_DOMAINS.has(b.entity_id.split(".")[0]))
+      - Number(READ_ONLY_DOMAINS.has(a.entity_id.split(".")[0])))
     .slice(0, 250)
     .map((s) => ({
       entity_id: s.entity_id,
@@ -465,11 +454,13 @@ async function requestAssistant(question) {
     timeContext,
     "Answer general questions, have real conversations, tell jokes, give recommendations, explain things, and help with whatever the user asks — not just Home Assistant.",
     "Use only the supplied entity IDs for Home Assistant actions. Never invent an entity, service, or action result.",
+    "Sensor and other read-only entities are for answering questions (weather stations, solar output, power draw, temperatures, who's home) — you cannot control them.",
+    "When the user asks what devices/entities you can see, do NOT dump raw entity_id lists. Give a short friendly summary grouped by type or room (e.g. 'your LG TV, bedroom climate, shopping list, and a bunch of tank lights'), then offer to control or check something specific. Keep it under ~5 lines.",
     'For Home Assistant actions, return JSON with exactly this shape: {"reply":"short spoken reply","actions":[{"domain":"light","service":"turn_on","entity_id":"light.example","data":{}}]}. Common services include turn_on, turn_off, toggle, start, pause, stop, open, close, set_temperature, set_hvac_mode, volume_up, volume_down, media_play, and domain-specific ones like timer.start or vacuum.return_to_base.',
     'For answers or no action, return {"reply":"...","actions":[]}. Return JSON only.',
     'Extra powers you can invoke by adding fields to your JSON: "navigate":"/lovelace/path" opens a dashboard page when the user asks to go somewhere; "image":"search terms" shows a Wikipedia photo in the chat (use for \'show me\', \'what does X look like\'); "assist":"question" asks Home Assistant\'s own Assist agent, which can reach calendars, todo apps, and other integrations you don\'t have direct access to — use it for requests about external services like calendar events or reminders in other apps. "sports":"nba" (or nbl, nhl, nfl, mlb, epl) shows a live scoreboard card — use it when the user asks about a game, the score, or says things like \'put on the game\'.' + (hasAssist() ? "" : " (Assist is not configured on this Home Assistant — skip the assist field.)"),
     'You have a memory. When the user tells you something worth remembering long-term — their name, preferences, favorite things, facts about their life, inside jokes — add "memory":"the fact as a short standalone sentence" to your JSON. When they ask you to forget something, add "forget_memory":"the text to match". Only store things the user explicitly shares or asks you to remember — never store secrets, passwords, or things they didn\'t want kept. You can also naturally bring up memories when relevant ("you mentioned you love Bowie earlier").',
-    "Do not claim an action succeeded; the app will perform it after validating and, for sensitive actions, asking for confirmation.",
+    "Do not claim an action succeeded; the user must approve every action (smart home, Spotify, Assist) before it runs. Phrase replies as requests ('want me to turn on the lights?') rather than completed actions.",
     spotifyConnected
       ? 'Spotify is connected. To control music, add a "spotify" object: {"type":"search_play","query":"song or artist name","media_type":"track"} for playing music (media_type can be track, artist, album, or playlist), or {"type":"next"|"previous"|"pause"|"resume"|"queue"|"volume"} for transport controls (queue also needs a query, volume needs data.level 0-100). You can also use "type":"play" as shorthand for search_play. Combine with a funny reply.'
       : "Spotify is NOT connected — if the user asks for music, say you can't play music yet and tell them to connect Spotify in settings, but do it in character.",
@@ -520,15 +511,7 @@ async function runActions(actions) {
       addAssistantMessage("I ignored a requested action because it was not a supported, existing Home Assistant entity.", { error: true });
       continue;
     }
-    if (actionRisk(action)) {
-      state.pendingActions.push(action);
-      continue;
-    }
-    try {
-      await callService(action);
-    } catch (error) {
-      addAssistantMessage(error.message || `Home Assistant could not run ${action.domain}.${action.service}.`, { error: true });
-    }
+    state.pendingActions.push({ kind: "ha", ...action });
   }
   renderConfirmBar();
 }
@@ -560,16 +543,40 @@ async function callService(action) {
   });
 }
 
+function describePending(item) {
+  if (item.kind === "spotify") {
+    const s = item.spotify || {};
+    switch (s.type) {
+      case "search_play":
+      case "play":
+        return `Play "${s.query || "?"}" on Spotify${s.media_type && s.media_type !== "track" ? ` (${s.media_type})` : ""}`;
+      case "queue":
+        return `Queue "${s.query || "?"}" on Spotify`;
+      case "volume": {
+        const level = s.data?.level ?? s.level;
+        return `Set Spotify volume to ${level}%`;
+      }
+      default:
+        return `Spotify: ${s.type}`;
+    }
+  }
+  if (item.kind === "assist") {
+    return `Ask Home Assistant Assist: "${item.text}"`;
+  }
+  const params = Object.keys(item.data || {}).length ? ` · ${JSON.stringify(item.data)}` : "";
+  return `${item.domain}.${item.service} — ${item.entity_id}${params}`;
+}
+
 function renderConfirmBar() {
-  const action = state.pendingActions[0];
+  const item = state.pendingActions[0];
   els.confirmBar.replaceChildren();
-  els.confirmBar.hidden = !action;
-  if (!action) return;
-  const params = Object.keys(action.data).length ? ` · ${JSON.stringify(action.data)}` : "";
+  els.confirmBar.hidden = !item;
+  if (!item) return;
+  const more = state.pendingActions.length > 1 ? ` (+${state.pendingActions.length - 1} more queued)` : "";
   const text = h("div", "confirm-text");
   text.append(
-    h("b", "", "Confirm this sensitive action? "),
-    document.createTextNode(`${action.domain}.${action.service} — ${action.entity_id}${params}`),
+    h("b", "", "Approve this action? "),
+    document.createTextNode(`${describePending(item)}${more}`),
   );
   const actions = h("div", "confirm-actions");
   const confirm = h("button", "btn-primary", "Confirm");
@@ -593,9 +600,11 @@ async function confirmPendingAction() {
   if (state.confirming || !state.pendingActions.length) return;
   state.confirming = true;
   renderConfirmBar();
-  const action = state.pendingActions[0];
+  const item = state.pendingActions[0];
   try {
-    await callService(action);
+    if (item.kind === "ha") await callService(item);
+    else if (item.kind === "spotify") await executeSpotifyAction(item.spotify);
+    else if (item.kind === "assist") await executeAssistAction(item.text);
     setStatus("Action sent");
   } catch (error) {
     addAssistantMessage(error.message, { error: true });
@@ -680,23 +689,29 @@ async function showScoreboard(leagueKey) {
   }
 }
 
-async function runAssistAction(text) {
-  try {
-    const data = await state.hass.callService("conversation", "process", {
-      text,
-      language: state.hass.language || "en",
-    });
-    const spoken = data?.response?.speech?.plain?.speech
-      || data?.response?.speech?.slots?.speech
-      || (Array.isArray(data?.response?.card?.responses)
-        ? data.response.card.responses.map((r) => r.speech?.plain?.speech).filter(Boolean).join(" ")
-        : "");
-    const reply = spoken || "Assist handled that but didn't give me anything to say.";
-    addAssistantMessage(reply);
-    speak(reply);
-  } catch (error) {
-    addAssistantMessage(`Assist: ${error.message || "request failed"}`, { error: true });
+function queueAssistAction(text) {
+  if (!text) return;
+  if (!hasAssist()) {
+    addAssistantMessage("Assist isn't configured on this Home Assistant — I can't handle that request.", { error: true });
+    return;
   }
+  state.pendingActions.push({ kind: "assist", text });
+  renderConfirmBar();
+}
+
+async function executeAssistAction(text) {
+  const data = await state.hass.callService("conversation", "process", {
+    text,
+    language: state.hass.language || "en",
+  });
+  const spoken = data?.response?.speech?.plain?.speech
+    || data?.response?.speech?.slots?.speech
+    || (Array.isArray(data?.response?.card?.responses)
+      ? data.response.card.responses.map((r) => r.speech?.plain?.speech).filter(Boolean).join(" ")
+      : "");
+  const reply = spoken || "Assist handled that but didn't give me anything to say.";
+  addAssistantMessage(reply);
+  speak(reply);
 }
 
 /* ---------------- memories ---------------- */
@@ -935,46 +950,52 @@ async function spotifyPlay(query, mediaType = "track") {
   return result;
 }
 
-async function runSpotifyAction(spotify) {
-  if (!spotify || typeof spotify !== "object" || !state.spotify) return;
-  try {
-    switch (spotify.type) {
-      case "search_play":
-      case "play": {
-        if (!spotify.query) return;
-        const result = await spotifyPlay(spotify.query, spotify.media_type);
-        const name = result?.name || spotify.query;
-        addAssistantMessage(`♪ ${name} — coming right up.`);
-        break;
-      }
-      case "next":
-      case "previous":
-      case "pause":
-      case "resume":
-        await spotifyControl(spotify.type);
-        break;
-      case "queue": {
-        if (!spotify.query) return;
-        const found = await spotifySearch(spotify.query, "track");
-        if (!found) throw new Error(`Couldn't find "${spotify.query}" on Spotify`);
-        await spotifyApi(`/me/player/queue?uri=${encodeURIComponent(found.uri)}`, { method: "POST" });
-        addAssistantMessage(`♪ Queued up ${found.name} — it's in line behind whatever's playing.`);
-        break;
-      }
-      case "volume": {
-        const level = Math.max(0, Math.min(100, Math.round(Number(spotify.data?.level ?? spotify.level))));
-        if (Number.isNaN(level)) return;
-        await spotifyApi(`/me/player/volume?volume_percent=${level}`, { method: "PUT" });
-        addAssistantMessage(`♪ Volume set to ${level}%.`);
-        break;
-      }
-      default:
-        return;
-    }
-    if (state.view === "music") renderMusic();
-  } catch (error) {
-    addAssistantMessage(`Spotify: ${error.message}`, { error: true });
+function queueSpotifyAction(spotify) {
+  if (!spotify || typeof spotify !== "object") return;
+  if (!SPOTIFY_ACTION_TYPES.has(spotify.type)) return;
+  if (!state.spotify) {
+    addAssistantMessage("Spotify isn't connected — connect it in Settings first.", { error: true });
+    return;
   }
+  state.pendingActions.push({ kind: "spotify", spotify });
+  renderConfirmBar();
+}
+
+async function executeSpotifyAction(spotify) {
+  switch (spotify.type) {
+    case "search_play":
+    case "play": {
+      if (!spotify.query) return;
+      const result = await spotifyPlay(spotify.query, spotify.media_type);
+      const name = result?.name || spotify.query;
+      addAssistantMessage(`♪ ${name} — coming right up.`);
+      break;
+    }
+    case "next":
+    case "previous":
+    case "pause":
+    case "resume":
+      await spotifyControl(spotify.type);
+      break;
+    case "queue": {
+      if (!spotify.query) return;
+      const found = await spotifySearch(spotify.query, "track");
+      if (!found) throw new Error(`Couldn't find "${spotify.query}" on Spotify`);
+      await spotifyApi(`/me/player/queue?uri=${encodeURIComponent(found.uri)}`, { method: "POST" });
+      addAssistantMessage(`♪ Queued up ${found.name} — it's in line behind whatever's playing.`);
+      break;
+    }
+    case "volume": {
+      const level = Math.max(0, Math.min(100, Math.round(Number(spotify.data?.level ?? spotify.level))));
+      if (Number.isNaN(level)) return;
+      await spotifyApi(`/me/player/volume?volume_percent=${level}`, { method: "PUT" });
+      addAssistantMessage(`♪ Volume set to ${level}%.`);
+      break;
+    }
+    default:
+      return;
+  }
+  if (state.view === "music") renderMusic();
 }
 
 /* ---------------- speech: record / transcribe / speak ---------------- */
