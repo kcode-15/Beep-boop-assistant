@@ -1,5 +1,5 @@
 name: Beep Boop
-version: 2.0.3
+version: 2.0.4
 slug: beep_boop
 url: https://github.com/kcode-15/Beep-boop-assistant
 description: >-
@@ -31,7 +31,7 @@ schema:
   groq_api_key: str
   model: str
   tts_voice: str
-  elevenlabs_api_key: password
+  elevenlabs_api_key: str
   elevenlabs_voice_id: str
   spotify_client_id: str
   weather_location: str
