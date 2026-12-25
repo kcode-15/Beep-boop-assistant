@@ -152,6 +152,10 @@ async def handle_app_js(request: web.Request) -> web.Response:
     return web.FileResponse(WEB_DIR / "app.js")
 
 
+async def handle_styles(request: web.Request) -> web.Response:
+    return web.FileResponse(WEB_DIR / "styles.css")
+
+
 async def handle_state(request: web.Request) -> web.Response:
     return web.json_response(_public_state(await _options()))
 
@@ -353,6 +357,7 @@ def main() -> None:
     app.router.add_get("/", handle_index)
     app.router.add_get("/index.html", handle_index)
     app.router.add_get("/app.js", handle_app_js)
+    app.router.add_get("/styles.css", handle_styles)
     app.router.add_post("/api/state", handle_state)
     app.router.add_post("/api/chat", handle_chat)
     app.router.add_post("/api/stt", handle_stt)

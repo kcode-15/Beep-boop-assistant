@@ -3,12 +3,68 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0d1117">
   <title>Beep Boop</title>
-  <style>
-    html, body { margin: 0; height: 100%; background: #0b1220; overflow: hidden; }
-  </style>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230d1117'/%3E%3Ccircle cx='11' cy='16' r='5' fill='%2380c9e7'/%3E%3Ccircle cx='21' cy='16' r='5' fill='%2380c9e7'/%3E%3Ccircle cx='12.5' cy='15' r='2' fill='%230a2438'/%3E%3Ccircle cx='22.5' cy='15' r='2' fill='%230a2438'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
+  <div id="app" class="app">
+    <header class="topbar">
+      <div class="brand">
+        <span class="orb" id="orb" aria-hidden="true"><i class="eye left"><b class="pupil"></b></i><i class="eye right"><b class="pupil"></b></i></span>
+        <span class="brand-name">Beep Boop</span>
+      </div>
+      <div class="topbar-status">
+        <span class="status-pill" id="statusPill">Ready</span>
+        <span class="clock" id="clock"></span>
+      </div>
+      <nav class="topbar-actions">
+        <button id="musicBtn" class="icon-btn" type="button" title="Music player" aria-label="Music player" hidden>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+        </button>
+        <button id="fsBtn" class="icon-btn" type="button" title="Full screen" aria-label="Full screen">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
+        </button>
+        <button id="settingsBtn" class="icon-btn" type="button" title="Settings" aria-label="Settings">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>
+        </button>
+      </nav>
+    </header>
+
+    <main id="main" class="main">
+      <section id="chatView" class="chat-view">
+        <div id="messages" class="messages" aria-live="polite"></div>
+        <div id="confirmBar" class="confirm-bar" hidden></div>
+      </section>
+
+      <section id="musicView" class="music-view" hidden>
+        <button id="musicBack" class="ghost-btn" type="button">← Assistant</button>
+        <div id="musicBody" class="music-body"></div>
+      </section>
+
+      <section id="settingsView" class="settings-view" hidden>
+        <div class="settings-card" id="settingsBody"></div>
+      </section>
+
+      <section id="setupView" class="setup-view" hidden>
+        <div class="setup-card" id="setupBody"></div>
+      </section>
+    </main>
+
+    <footer class="composer" id="composer">
+      <form id="chatForm" class="composer-form">
+        <input id="chatInput" type="text" autocomplete="off" placeholder="Ask Beep Boop anything…" aria-label="Message">
+        <button id="sendBtn" class="send-btn" type="submit" aria-label="Send">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13M22 2l-7 20-4-9-9-4 20-7z"/></svg>
+        </button>
+      </form>
+      <button id="micBtn" class="mic-btn" type="button" aria-label="Hold or tap to talk">
+        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 1 0-6 0v6a3 3 0 0 0 3 3Zm6-3a6 6 0 0 1-12 0H4a8 8 0 0 0 7 7.94V22h2v-2.06A8 8 0 0 0 20 12h-2Z"/></svg>
+      </button>
+      <div id="hint" class="hint">Tap the mic and speak</div>
+    </footer>
+  </div>
   <script type="module" src="./app.js"></script>
 </body>
 </html>
