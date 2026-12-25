@@ -1,0 +1,36 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Beep Boop",
+        "description": "Beep Boop adds a voice-assistant panel to your Home Assistant sidebar. All settings (API keys, model, voice) are configured in the next step via Options.",
+        "submit": "Add Beep Boop"
+      }
+    },
+    "abort": {
+      "already_configured": "Beep Boop is already configured."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Beep Boop settings",
+        "description": "API keys stay on your Home Assistant server — they are never sent to the browser.",
+        "data": {
+          "groq_api_key": "Groq API key (chat + speech-to-text)",
+          "model": "Model ID",
+          "tts_voice": "Text-to-speech voice",
+          "elevenlabs_api_key": "ElevenLabs API key (optional)",
+          "elevenlabs_voice_id": "ElevenLabs voice ID (optional)",
+          "spotify_client_id": "Spotify Client ID (optional)",
+          "weather_location": "Home city for weather (optional)",
+          "web_search": "Web search (current events, news, live facts)",
+          "assistant_name": "Assistant name",
+          "style": "Personality style",
+          "home_notes": "What should it know about your home, routines, or preferences?",
+          "language": "Reply language (optional)"
+        }
+      }
+    }
+  }
+}

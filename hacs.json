@@ -1,8 +1,5 @@
 {
   "name": "Beep Boop",
-  "content_in_root": true,
-  "filename": "home-assistant-ai-assistant-card.js",
   "render_readme": true,
-  "homeassistant": "2024.4.0",
-  "category": "plugin"
+  "homeassistant": "2024.11.0"
 }

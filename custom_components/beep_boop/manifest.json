@@ -1,0 +1,13 @@
+{
+  "domain": "beep_boop",
+  "name": "Beep Boop",
+  "codeowners": ["@kcode-15"],
+  "config_flow": true,
+  "dependencies": ["frontend", "http"],
+  "documentation": "https://github.com/kcode-15/Beep-boop-assistant",
+  "integration_type": "service",
+  "iot_class": "cloud",
+  "issue_tracker": "https://github.com/kcode-15/Beep-boop-assistant/issues",
+  "requirements": [],
+  "version": "2.0.0"
+}

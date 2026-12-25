@@ -1,0 +1,22 @@
+"""Constants for Beep Boop."""
+
+DOMAIN = "beep_boop"
+
+CONF_GROQ_API_KEY = "groq_api_key"
+CONF_MODEL = "model"
+CONF_TTS_VOICE = "tts_voice"
+CONF_ELEVENLABS_API_KEY = "elevenlabs_api_key"
+CONF_ELEVENLABS_VOICE_ID = "elevenlabs_voice_id"
+CONF_SPOTIFY_CLIENT_ID = "spotify_client_id"
+CONF_WEATHER_LOCATION = "weather_location"
+CONF_WEB_SEARCH = "web_search"
+CONF_ASSISTANT_NAME = "assistant_name"
+CONF_STYLE = "style"
+CONF_HOME_NOTES = "home_notes"
+CONF_LANGUAGE = "language"
+
+DEFAULT_MODEL = "openai/gpt-oss-120b"
+DEFAULT_TTS_VOICE = ""
+PANEL_URL_PATH = "beep-boop"
+PANEL_ELEMENT = "beep-boop-panel"
+APP_VERSION = "2.0.0"
