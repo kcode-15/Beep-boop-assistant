@@ -106,6 +106,10 @@ async def _options() -> dict:
                 opts.setdefault(key, value)
                 break
 
+    for key, value in list(opts.items()):
+        if isinstance(value, str):
+            opts[key] = value.strip()
+
     if isinstance(opts.get("web_search"), str):
         opts["web_search"] = opts["web_search"].strip().lower() in ("1", "true", "yes", "on")
 
@@ -246,9 +250,10 @@ async def handle_stt(request: web.Request) -> web.Response:
             if not response.ok:
                 detail = ""
                 try:
-                    detail = (await response.text())[:200]
+                    detail = (await response.text())[:300]
                 except Exception:
                     pass
+                _LOGGER.warning("stt upstream %s: %s", response.status, detail)
                 return web.json_response(
                     {"error": f"Speech-to-text failed ({response.status}): {detail}"},
                     status=502,
