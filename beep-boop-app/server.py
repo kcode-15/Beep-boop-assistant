@@ -7,6 +7,7 @@ Home Assistant through window.parent.hass inside the ingress iframe.
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import json
 import logging
@@ -166,14 +167,26 @@ async def _groq_chat(session: aiohttp.ClientSession, opts: dict, messages: list,
         body["reasoning_effort"] = "low"
         if use_tools and opts.get("web_search"):
             body["tools"] = [{"type": "browser_search"}]
-    return await session.post(
-        GROQ_CHAT_URL,
-        headers={
-            "Authorization": f"Bearer {opts['groq_api_key']}",
-            "Content-Type": "application/json",
-        },
-        json=body,
-    )
+    for attempt in range(2):
+        response = await session.post(
+            GROQ_CHAT_URL,
+            headers={
+                "Authorization": f"Bearer {opts['groq_api_key']}",
+                "Content-Type": "application/json",
+            },
+            json=body,
+        )
+        if response.status != 429 or attempt == 1:
+            return response
+        retry_after = 0.0
+        try:
+            retry_after = float(response.headers.get("Retry-After") or 0)
+        except ValueError:
+            pass
+        await response.release()
+        wait = min(max(retry_after, 2.0), 20.0)
+        _LOGGER.info("groq rate limited (429); retrying in %.1fs", wait)
+        await asyncio.sleep(wait)
 
 
 async def handle_chat(request: web.Request) -> web.Response:

@@ -212,6 +212,15 @@ function buildShell() {
     state.messages = [];
     saveJSON(MESSAGES_STORAGE_KEY, []);
     renderMessages();
+    const greetings = [
+      "Hey! What's on your mind?",
+      "Hi again! What are we doing?",
+      "Hey hey. Ready when you are.",
+      "Hi! What can I help with?",
+    ];
+    const greet = greetings[Math.floor(Math.random() * greetings.length)];
+    addAssistantMessage(greet);
+    speak(greet);
     setStatus("New chat");
     setTimeout(() => setStatus("Ready"), 2000);
   });
