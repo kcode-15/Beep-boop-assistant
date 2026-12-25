@@ -6,6 +6,7 @@ const CHAT_API_URL = "https://api.groq.com/openai/v1/chat/completions";
 const SETTINGS_STORAGE_KEY = `${CARD_TAG}.settings`;
 const SPOTIFY_STORAGE_KEY = `${CARD_TAG}.spotify`;
 const MEMORY_STORAGE_KEY = `${CARD_TAG}.memories`;
+const APP_PREFS_KEY = `${CARD_TAG}.appprefs`;
 const SPOTIFY_AUTH_URL = "https://accounts.spotify.com/authorize";
 const SPOTIFY_TOKEN_URL = "https://accounts.spotify.com/api/token";
 const SPOTIFY_API = "https://api.spotify.com/v1";
@@ -193,6 +194,14 @@ const CARD_STYLE = `
   .server-panel .memory-delete {
     padding: 2px 8px; border-radius: 6px; font-size: 12px;
     background: var(--error-color, #db4437); color: #fff; border: 0; cursor: pointer;
+  }
+  .app-prefs { margin-top: 14px; text-align: left; }
+  .pref-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+  .pref-label { font-size: 13px; opacity: 0.85; }
+  .pref-row select, .pref-row input {
+    flex: 1; max-width: 260px; padding: 7px 10px; border-radius: 8px;
+    border: 1px solid var(--divider-color, #334); background: var(--secondary-background-color, #1d2b3a);
+    color: var(--primary-text-color, #f3f6fa); font: inherit; font-size: 13px;
   }
   .brand {
     position: absolute;
@@ -2290,7 +2299,8 @@ class HomeAssistantAiAssistantCard extends HTMLElement {
       ? "API keys and preferences are managed by the Beep Boop app — they never touch the browser."
       : "API keys and preferences are managed by the Beep Boop integration — they never touch the browser."));
     if (appMode) {
-      wrap.append(element("p", "notice", "Change these in Home Assistant → Settings → Apps → Beep Boop → Configuration."));
+      wrap.append(element("p", "notice", "Change API keys and model in Home Assistant → Settings → Apps → Beep Boop → Configuration."));
+      wrap.append(this._appPrefsEditor());
     } else {
       const openBtn = element("button", "secondary", "Open integration settings");
       openBtn.type = "button";
@@ -2315,6 +2325,113 @@ class HomeAssistantAiAssistantCard extends HTMLElement {
         wrap.append(row);
       }
     }
+    return wrap;
+  }
+
+  _appPrefsEditor() {
+    const wrap = element("div", "app-prefs");
+    wrap.append(element("p", "notice", "Panel preferences — saved in this browser, override the app defaults:"));
+    const c = this._config;
+
+    const voiceOptions = [
+      ["", "Auto — ElevenLabs if configured, else browser"],
+      ["browser", "Browser voice"],
+      ["elevenlabs", "ElevenLabs"],
+      ["google:en", "Google — US English"],
+      ["google:en-GB", "Google — British"],
+      ["google:en-AU", "Google — Australian"],
+      ["google:fr", "Google — French accent"],
+      ["google:de", "Google — German accent"],
+      ["google:es", "Google — Spanish accent"],
+      ["google:it", "Google — Italian accent"],
+      ["google:pt", "Google — Portuguese accent"],
+      ["google:nl", "Google — Dutch accent"],
+      ["google:pl", "Google — Polish accent"],
+      ["google:ru", "Google — Russian accent"],
+      ["google:ja", "Google — Japanese accent"],
+      ["google:ko", "Google — Korean accent"],
+      ["google:zh-CN", "Google — Chinese accent"],
+      ["google:hi", "Google — Hindi accent"],
+      ["Brian", "StreamElements — Brian"],
+      ["Amy", "StreamElements — Amy"],
+      ["Joey", "StreamElements — Joey"],
+      ["Justin", "StreamElements — Justin"],
+      ["Geraint", "StreamElements — Geraint"],
+      ["Joanna", "StreamElements — Joanna"],
+      ["Matthew", "StreamElements — Matthew"],
+      ["Salli", "StreamElements — Salli"],
+    ];
+    const langOptions = [
+      ["", "Auto — match the user"],
+      ["English", "English"], ["Spanish", "Spanish"], ["French", "French"],
+      ["German", "German"], ["Portuguese", "Portuguese"], ["Dutch", "Dutch"],
+      ["Italian", "Italian"], ["Polish", "Polish"], ["Russian", "Russian"],
+      ["Japanese", "Japanese"], ["Korean", "Korean"], ["Chinese", "Chinese"],
+      ["Hindi", "Hindi"], ["Arabic", "Arabic"], ["Swedish", "Swedish"],
+    ];
+
+    const row = (labelText, control) => {
+      const r = element("div", "pref-row");
+      const lbl = element("label", "pref-label", labelText);
+      lbl.htmlFor = control.id || "";
+      r.append(lbl, control);
+      return r;
+    };
+    const select = (id, value, options) => {
+      const s = element("select");
+      s.id = id;
+      for (const [val, text] of options) {
+        const opt = element("option", "", text);
+        opt.value = val;
+        opt.selected = (value || "") === val;
+        s.append(opt);
+      }
+      return s;
+    };
+
+    const voiceSel = select("pref-voice", c.tts_voice || "", voiceOptions);
+    const langSel = select("pref-lang", c.language || "", langOptions);
+    const wsSel = select("pref-ws", c.web_search ? "true" : "false", [["false", "Off"], ["true", "On — Groq browser search"]]);
+
+    const cityInput = element("input");
+    cityInput.id = "pref-city";
+    cityInput.type = "text";
+    cityInput.placeholder = "e.g. Austin";
+    cityInput.value = c.weather_location || "";
+    cityInput.setAttribute("list", "beep-boop-cities");
+    const datalist = element("datalist");
+    datalist.id = "beep-boop-cities";
+    for (const city of ["New York","Los Angeles","Chicago","Houston","Phoenix","Philadelphia","San Antonio","San Diego","Dallas","San Jose","Austin","Seattle","Denver","Boston","Nashville","Atlanta","Miami","Portland","San Francisco","Las Vegas","London","Manchester","Birmingham","Leeds","Glasgow","Paris","Lyon","Marseille","Berlin","Munich","Hamburg","Frankfurt","Madrid","Barcelona","Valencia","Rome","Milan","Naples","Amsterdam","Rotterdam","Brussels","Vienna","Zurich","Stockholm","Oslo","Copenhagen","Helsinki","Tokyo","Osaka","Kyoto","Seoul","Beijing","Shanghai","Hong Kong","Singapore","Sydney","Melbourne","Auckland","Toronto","Vancouver","Montreal","Mexico City","Sao Paulo","Buenos Aires","Cape Town","Dubai","Mumbai","Bangkok","Jakarta","Riyadh","Tel Aviv","Istanbul","Cairo","Lagos","Nairobi","Warsaw","Prague","Budapest","Dublin","Lisbon","Athens","Edinburgh","Bristol","Cardiff","Belfast","Nottingham","Sheffield","Liverpool","Newcastle","Sacramento","Orlando","Tampa","Charlotte","Raleigh","Columbus","Cleveland","Pittsburgh","Detroit","Minneapolis","St. Louis","Kansas City","New Orleans","Salt Lake City","Honolulu","Anchorage","Boise","Tucson","Albuquerque","Oklahoma City","Memphis","Louisville","Birmingham","Richmond","Norfolk","Jacksonville","Buffalo","Rochester","Albany","Hartford","Providence","Burlington","Des Moines","Omaha","Wichita","Little Rock","Shreveport","Fresno","Bakersfield","Chattanooga","Knoxville","Augusta","Columbia","Charleston","Savannah","Myrtle Beach","Daytona Beach","Tallahassee","Gainesville","Fort Myers","Naples","West Palm Beach","Delray Beach","Boca Raton","Jupiter","Palm Beach Gardens","Gulf Stream","Lauderdale-by-the-Sea","Deerfield Beach","Pompano Beach","Coconut Creek","Margate","Coral Springs","Parkland","Tamarac","Sunrise","Lauderhill","Wilton Manors","Oakland Park","Fort Lauderdale","Hollywood","Pembroke Pines","Cooper City","Davie","Plantation","Weston","Lauderhill","Sunrise","Tamarac","Parkland","Coral Springs","Margate","Pompano Beach","Deerfield Beach","Lauderdale-by-the-Sea","Gulf Stream","Jupiter","Palm Beach Gardens","West Palm Beach","Naples","Fort Myers","Daytona Beach","Myrtle Beach","Savannah","Charleston","Columbia","Augusta","Knoxville","Chattanooga","Bakersfield","Fresno","Shreveport","Little Rock","Wichita","Omaha","Des Moines","Burlington","Providence","Hartford","Albany","Rochester","Buffalo","Jacksonville","Norfolk","Richmond","Louisville","Memphis","Oklahoma City","Albuquerque","Tucson","Boise","Anchorage","Honolulu","Salt Lake City","New Orleans","Kansas City","St. Louis","Minneapolis","Detroit","Pittsburgh","Cleveland","Columbus","Raleigh","Charlotte","Tampa","Orlando","Sacramento","Newcastle","Liverpool","Sheffield","Nottingham","Cardiff","Bristol","Edinburgh","Lisbon","Dublin","Budapest","Prague","Warsaw","Nairobi","Lagos","Cairo","Istanbul","Tel Aviv","Riyadh","Jakarta","Bangkok","Mumbai","Dubai","Cape Town","Buenos Aires","Sao Paulo","Mexico City","Montreal","Vancouver","Toronto","Auckland","Melbourne","Sydney","Singapore","Hong Kong","Shanghai","Beijing","Seoul","Kyoto","Osaka","Tokyo","Helsinki","Copenhagen","Oslo","Stockholm","Zurich","Vienna","Brussels","Amsterdam","Rotterdam","Naples","Milan","Rome","Valencia","Barcelona","Madrid","Frankfurt","Hamburg","Munich","Berlin","Marseille","Lyon","Paris","Glasgow","Leeds","Birmingham","Manchester","London","Las Vegas","San Francisco","Portland","Miami","Atlanta","Nashville","Boston","Denver","Seattle","Austin","San Jose","Dallas","San Diego","San Antonio","Philadelphia","Phoenix","Houston","Chicago","Los Angeles","New York"]) {
+      const opt = element("option", "", city);
+      opt.value = city;
+      datalist.append(opt);
+    }
+    wrap.append(datalist);
+
+    wrap.append(
+      row("Voice", voiceSel),
+      row("Reply language", langSel),
+      row("Web search", wsSel),
+      row("Weather city", cityInput),
+    );
+
+    const saveBtn = element("button", "secondary", "Save preferences");
+    saveBtn.type = "button";
+    saveBtn.addEventListener("click", () => {
+      const prefs = {
+        tts_voice: voiceSel.value || "",
+        language: langSel.value || "",
+        web_search: wsSel.value === "true",
+        weather_location: cityInput.value.trim(),
+      };
+      try {
+        window.localStorage.setItem(APP_PREFS_KEY, JSON.stringify(prefs));
+      } catch {}
+      Object.assign(this._config, prefs);
+      this._status = "Preferences saved";
+      this.render();
+    });
+    wrap.append(saveBtn);
     return wrap;
   }
 
@@ -2732,7 +2849,7 @@ window.customCards.push({
 });
 
 function beepBoopPanelConfig(state) {
-  return {
+  const config = {
     server_mode: true,
     app_mode: true,
     server_configured: !!state.configured,
@@ -2750,6 +2867,15 @@ function beepBoopPanelConfig(state) {
     web_search: !!state.web_search,
     full_screen: true,
   };
+  try {
+    const prefs = JSON.parse(window.localStorage.getItem(APP_PREFS_KEY) || "{}");
+    if (prefs && typeof prefs === "object") {
+      for (const key of ["tts_voice", "language", "weather_location", "web_search"]) {
+        if (Object.hasOwn(prefs, key)) config[key] = prefs[key];
+      }
+    }
+  } catch {}
+  return config;
 }
 
 function beepBoopGetHass() {

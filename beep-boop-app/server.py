@@ -31,11 +31,42 @@ DEFAULT_MODEL = "openai/gpt-oss-120b"
 FALLBACK_MODEL = "openai/gpt-oss-20b"
 
 
+OPTION_KEYS = (
+    "groq_api_key",
+    "model",
+    "tts_voice",
+    "elevenlabs_api_key",
+    "elevenlabs_voice_id",
+    "spotify_client_id",
+    "weather_location",
+    "web_search",
+    "assistant_name",
+    "style",
+    "home_notes",
+    "language",
+)
+
+
 def _options() -> dict:
-    try:
-        return json.loads(os.environ.get("OPTIONS", "{}"))
-    except Exception:
-        return {}
+    opts: dict = {}
+    raw = os.environ.get("OPTIONS", "")
+    if raw:
+        try:
+            parsed = json.loads(raw)
+            if isinstance(parsed, dict):
+                opts.update(parsed)
+        except Exception:
+            pass
+    # Fallback: Supervisor may also inject each option as its own env var.
+    for key in OPTION_KEYS:
+        for env_name in (key, key.upper()):
+            value = os.environ.get(env_name)
+            if value not in (None, "", "null"):
+                opts[key] = value
+                break
+    if isinstance(opts.get("web_search"), str):
+        opts["web_search"] = opts["web_search"].strip().lower() in ("1", "true", "yes", "on")
+    return opts
 
 
 def _public_state(opts: dict) -> dict:
@@ -231,9 +262,11 @@ async def handle_tts(request: web.Request) -> web.Response:
 async def on_startup(app: web.Application) -> None:
     opts = _options()
     _LOGGER.info(
-        "Beep Boop starting — model=%s, chat_configured=%s",
+        "Beep Boop starting — model=%s, chat_configured=%s, options_env=%s, keys_set=%s",
         opts.get("model") or DEFAULT_MODEL,
         bool(opts.get("groq_api_key")),
+        bool(os.environ.get("OPTIONS")),
+        sorted(k for k, v in opts.items() if v not in (None, "", False)),
     )
 
 
