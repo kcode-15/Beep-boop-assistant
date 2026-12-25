@@ -1,0 +1,46 @@
+name: Beep Boop
+version: 2.0.0
+slug: beep_boop
+url: https://github.com/kcode-15/Beep-boop-assistant
+description: >-
+  A full-screen voice assistant for Home Assistant. Chat through Groq,
+  control your devices by voice, play music on Spotify, get live scores,
+  and more — all from a dedicated sidebar panel.
+arch:
+  - amd64
+  - aarch64
+init: false
+ingress: true
+ingress_port: 8099
+ingress_entry: /index.html
+panel_icon: mdi:robot-happy
+panel_title: Beep Boop
+homeassistant_api: false
+discovery: []
+image: ghcr.io/kcode-15/beep-boop-app:latest
+options:
+  groq_api_key: ""
+  model: openai/gpt-oss-120b
+  tts_voice: ""
+  elevenlabs_api_key: ""
+  elevenlabs_voice_id: ""
+  spotify_client_id: ""
+  weather_location: ""
+  web_search: false
+  assistant_name: Beep Boop
+  style: friendly and concise
+  home_notes: ""
+  language: ""
+schema:
+  groq_api_key: str
+  model: str
+  tts_voice: str
+  elevenlabs_api_key: password
+  elevenlabs_voice_id: str
+  spotify_client_id: str
+  weather_location: str
+  web_search: bool
+  assistant_name: str
+  style: str
+  home_notes: str
+  language: str

@@ -1,0 +1,255 @@
+"""Beep Boop app server — serves the assistant UI and proxies AI APIs.
+
+API keys come from the add-on OPTIONS env var (JSON) so they never reach
+the browser. The UI talks to Home Assistant through window.parent.hass
+inside the ingress iframe.
+"""
+
+from __future__ import annotations
+
+import base64
+import json
+import logging
+import os
+from pathlib import Path
+
+import aiohttp
+from aiohttp import web
+
+_LOGGER = logging.getLogger("beep_boop")
+
+BASE_DIR = Path(__file__).parent
+WEB_DIR = BASE_DIR / "web"
+PORT = 8099
+
+GROQ_CHAT_URL = "https://api.groq.com/openai/v1/chat/completions"
+GROQ_STT_URL = "https://api.groq.com/openai/v1/audio/transcriptions"
+GROQ_STT_MODEL = "whisper-large-v3-turbo"
+ELEVENLABS_STT_URL = "https://api.elevenlabs.io/v1/speech-to-text"
+ELEVENLABS_TTS_URL = "https://api.elevenlabs.io/v1/text-to-speech"
+DEFAULT_MODEL = "openai/gpt-oss-120b"
+FALLBACK_MODEL = "openai/gpt-oss-20b"
+
+
+def _options() -> dict:
+    try:
+        return json.loads(os.environ.get("OPTIONS", "{}"))
+    except Exception:
+        return {}
+
+
+def _public_state(opts: dict) -> dict:
+    return {
+        "configured": bool(opts.get("groq_api_key")),
+        "model": opts.get("model") or DEFAULT_MODEL,
+        "tts_voice": opts.get("tts_voice", ""),
+        "spotify_client_id": opts.get("spotify_client_id", ""),
+        "weather_location": opts.get("weather_location", ""),
+        "web_search": bool(opts.get("web_search")),
+        "assistant_name": opts.get("assistant_name", "Beep Boop"),
+        "style": opts.get("style", "friendly and concise"),
+        "home_notes": opts.get("home_notes", ""),
+        "language": opts.get("language", ""),
+        "stt_elevenlabs": bool(opts.get("elevenlabs_api_key")),
+        "tts_elevenlabs": bool(
+            opts.get("elevenlabs_api_key") and opts.get("elevenlabs_voice_id")
+        ),
+    }
+
+
+async def _json(request: web.Request) -> dict:
+    try:
+        return await request.json()
+    except Exception:
+        return {}
+
+
+async def handle_index(request: web.Request) -> web.Response:
+    return web.FileResponse(WEB_DIR / "index.html")
+
+
+async def handle_app_js(request: web.Request) -> web.Response:
+    return web.FileResponse(WEB_DIR / "app.js")
+
+
+async def handle_state(request: web.Request) -> web.Response:
+    return web.json_response(_public_state(_options()))
+
+
+async def _groq_chat(session: aiohttp.ClientSession, opts: dict, messages: list, model: str):
+    body: dict = {"model": model, "messages": messages}
+    if "gpt-oss" in model:
+        body["reasoning_effort"] = "low"
+        if opts.get("web_search"):
+            body["tools"] = [{"type": "browser_search"}]
+    return await session.post(
+        GROQ_CHAT_URL,
+        headers={
+            "Authorization": f"Bearer {opts['groq_api_key']}",
+            "Content-Type": "application/json",
+        },
+        json=body,
+    )
+
+
+async def handle_chat(request: web.Request) -> web.Response:
+    opts = _options()
+    if not opts.get("groq_api_key"):
+        return web.json_response(
+            {"error": "Beep Boop isn't configured — add a Groq API key in the app's settings."},
+            status=400,
+        )
+    data = await _json(request)
+    messages = data.get("messages")
+    if not isinstance(messages, list) or not messages:
+        return web.json_response({"error": "messages must be a non-empty list"}, status=400)
+    model = data.get("model") or opts.get("model") or DEFAULT_MODEL
+
+    timeout = aiohttp.ClientTimeout(total=120)
+    async with aiohttp.ClientSession(timeout=timeout) as session:
+        try:
+            response = await _groq_chat(session, opts, messages, model)
+            if not response.ok and response.status not in (401, 403) and model != FALLBACK_MODEL:
+                response = await _groq_chat(session, opts, messages, FALLBACK_MODEL)
+            if not response.ok:
+                detail = ""
+                try:
+                    detail = (await response.json()).get("error", {}).get("message", "")
+                except Exception:
+                    detail = ""
+                return web.json_response(
+                    {"error": f"Groq request failed ({response.status}): {detail or 'unknown error'}"},
+                    status=502,
+                )
+            payload = await response.json()
+        except Exception as err:
+            _LOGGER.exception("chat proxy failed")
+            return web.json_response({"error": str(err)}, status=502)
+    content = payload.get("choices", [{}])[0].get("message", {}).get("content")
+    return web.json_response({"content": content or ""})
+
+
+async def handle_stt(request: web.Request) -> web.Response:
+    opts = _options()
+    data = await _json(request)
+    audio_b64 = data.get("audio") or ""
+    if "," in audio_b64:
+        audio_b64 = audio_b64.split(",", 1)[1]
+    try:
+        audio_bytes = base64.b64decode(audio_b64)
+    except Exception:
+        return web.json_response({"error": "invalid audio payload"}, status=400)
+    mime = data.get("mime") or "audio/webm"
+    extension = (
+        "m4a" if "mp4" in mime or "m4a" in mime else ("ogg" if "ogg" in mime else "webm")
+    )
+
+    timeout = aiohttp.ClientTimeout(total=60)
+    async with aiohttp.ClientSession(timeout=timeout) as session:
+        try:
+            eleven_key = opts.get("elevenlabs_api_key")
+            if eleven_key:
+                response = await session.post(
+                    ELEVENLABS_STT_URL,
+                    headers={"xi-api-key": eleven_key},
+                    data={"model_id": "scribe_v1"},
+                    files={"file": (f"recording.{extension}", audio_bytes, mime)},
+                )
+            elif opts.get("groq_api_key"):
+                response = await session.post(
+                    GROQ_STT_URL,
+                    headers={"Authorization": f"Bearer {opts['groq_api_key']}"},
+                    data={"model": GROQ_STT_MODEL},
+                    files={"file": (f"recording.{extension}", audio_bytes, mime)},
+                )
+            else:
+                return web.json_response(
+                    {"error": "No speech-to-text key configured — add a Groq API key in the app settings."},
+                    status=400,
+                )
+            if not response.ok:
+                detail = ""
+                try:
+                    detail = (await response.text())[:200]
+                except Exception:
+                    pass
+                return web.json_response(
+                    {"error": f"Speech-to-text failed ({response.status}): {detail}"},
+                    status=502,
+                )
+            result = await response.json()
+        except Exception as err:
+            _LOGGER.exception("stt proxy failed")
+            return web.json_response({"error": str(err)}, status=502)
+    return web.json_response({"text": (result.get("text") or "").strip()})
+
+
+async def handle_tts(request: web.Request) -> web.Response:
+    opts = _options()
+    api_key = opts.get("elevenlabs_api_key")
+    voice_id = opts.get("elevenlabs_voice_id")
+    if not (api_key and voice_id):
+        return web.json_response({"error": "ElevenLabs TTS is not configured."}, status=400)
+    data = await _json(request)
+    text = data.get("text") or ""
+    if not text:
+        return web.json_response({"error": "text is required"}, status=400)
+
+    timeout = aiohttp.ClientTimeout(total=60)
+    async with aiohttp.ClientSession(timeout=timeout) as session:
+        try:
+            response = await session.post(
+                f"{ELEVENLABS_TTS_URL}/{voice_id}",
+                headers={
+                    "xi-api-key": api_key,
+                    "Content-Type": "application/json",
+                    "Accept": "audio/mpeg",
+                },
+                json={
+                    "text": text,
+                    "model_id": "eleven_multilingual_v2",
+                    "voice_settings": {"stability": 0.5, "similarity_boost": 0.75},
+                },
+            )
+            if not response.ok:
+                detail = ""
+                try:
+                    detail = (await response.text())[:200]
+                except Exception:
+                    pass
+                return web.json_response(
+                    {"error": f"ElevenLabs TTS failed ({response.status}): {detail}"},
+                    status=502,
+                )
+            audio = await response.read()
+        except Exception as err:
+            _LOGGER.exception("tts proxy failed")
+            return web.json_response({"error": str(err)}, status=502)
+    return web.json_response({"audio": base64.b64encode(audio).decode("ascii")})
+
+
+async def on_startup(app: web.Application) -> None:
+    opts = _options()
+    _LOGGER.info(
+        "Beep Boop starting — model=%s, chat_configured=%s",
+        opts.get("model") or DEFAULT_MODEL,
+        bool(opts.get("groq_api_key")),
+    )
+
+
+def main() -> None:
+    logging.basicConfig(level=logging.INFO)
+    app = web.Application()
+    app.on_startup.append(on_startup)
+    app.router.add_get("/", handle_index)
+    app.router.add_get("/index.html", handle_index)
+    app.router.add_get("/app.js", handle_app_js)
+    app.router.add_post("/api/state", handle_state)
+    app.router.add_post("/api/chat", handle_chat)
+    app.router.add_post("/api/stt", handle_stt)
+    app.router.add_post("/api/tts", handle_tts)
+    web.run_app(app, host="0.0.0.0", port=PORT, print=None)
+
+
+if __name__ == "__main__":
+    main()

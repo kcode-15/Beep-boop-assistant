@@ -16,18 +16,23 @@ Beep Boop is a full-screen voice assistant **app** for Home Assistant — like E
 - **Navigation** — "take me to the kitchen dashboard" routes the UI
 - **Notifications** — "send me a notification" (always asks first)
 
-## Install
+## Install as an app (recommended)
 
-1. Add this repository to HACS as a custom **Integration** repository.
-2. Install **Beep Boop** and reload Home Assistant.
-3. Go to **Settings → Devices & Services → Add Integration → Beep Boop** and submit.
-4. Click **Configure** on the Beep Boop entry and fill in the options:
+Beep Boop is a Home Assistant **app** (like ESPHome Builder) — it runs as a small container and adds itself to your sidebar automatically.
+
+1. Make sure the Docker image has been built: push to `main` triggers a GitHub Action that publishes `ghcr.io/kcode-15/beep-boop-app:latest` (amd64 + arm64). The GHCR package must be set to **public** in GitHub → Packages, or Supervisor can't pull it.
+2. In Home Assistant: **Settings → Apps → ⋮ → Repositories → Add repository** → enter `https://github.com/kcode-15/Beep-boop-assistant` → **Beep Boop** appears → **Install**.
+3. Open **Beep Boop** in the sidebar — it takes over the full screen.
+4. Click the app's **Configuration** tab (Settings → Apps → Beep Boop) and set:
    - **Groq API key** — free at [console.groq.com](https://console.groq.com). Powers chat and speech-to-text.
-   - **Model ID** — default `openai/gpt-oss-120b` (Groq's strongest free model); `openai/gpt-oss-20b` is the faster fallback.
-   - Everything else is optional: ElevenLabs key/voice for premium TTS+STT, Spotify Client ID, home city for weather, web search toggle, assistant name/style/notes/language.
-5. Open **Beep Boop** in the sidebar — it takes over the full screen. If it isn't configured yet, the panel links you straight to the options page.
+   - **Model ID** — default `openai/gpt-oss-120b`; `openai/gpt-oss-20b` is the faster fallback.
+   - Optional: ElevenLabs key/voice ID, Spotify Client ID, home city for weather, web search toggle, assistant name/style/notes/language.
 
-API keys are stored in the integration's config entry on your Home Assistant server — they are never exposed to the browser.
+API keys live inside the app container — they are never exposed to the browser. The app talks to Home Assistant through the ingress iframe, so entities, services, calendars, and navigation all work natively.
+
+## Install as an integration (alternative)
+
+The repo also contains a `custom_components/beep_boop` integration that provides the same panel without Docker. Add the repo to HACS as a custom **Integration**, install, then **Settings → Devices & Services → Add Integration → Beep Boop → Configure**.
 
 ## Notes
 
