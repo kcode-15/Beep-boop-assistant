@@ -1064,7 +1064,7 @@ class HomeAssistantAiAssistantCard extends HTMLElement {
       return wrap;
     }
 
-    const artUrl = item.album?.images?.[0]?.url;
+    const artUrl = item.album?.images?.[0]?.url || item.images?.[0]?.url;
     if (artUrl) {
       const art = element("img", "music-art");
       art.src = artUrl;
@@ -1072,7 +1072,7 @@ class HomeAssistantAiAssistantCard extends HTMLElement {
       wrap.append(art);
     }
     wrap.append(element("p", "music-track", item.name || "Unknown track"));
-    const artists = (item.artists || []).map((a) => a.name).join(", ");
+    const artists = (item.artists || []).map((a) => a.name).join(", ") || item.show?.name || "";
     wrap.append(element("p", "music-artist", `${artists}${item.album?.name ? ` · ${item.album.name}` : ""}`));
 
     const duration = item.duration_ms || 1;
@@ -1468,7 +1468,7 @@ class HomeAssistantAiAssistantCard extends HTMLElement {
           break;
         case "queue": {
           if (!spotify.query) return;
-          const found = await this._spotifySearch(spotify.query, spotify.media_type || "track");
+          const found = await this._spotifySearch(spotify.query, "track");
           if (!found) throw new Error(`Couldn't find "${spotify.query}" on Spotify`);
           await this._spotifyApi(`/me/player/queue?uri=${encodeURIComponent(found.uri)}`, { method: "POST" });
           this._messages.push({ role: "assistant", text: `♪ Queued up ${found.name} — it's in line behind whatever's playing.` });
@@ -1477,7 +1477,7 @@ class HomeAssistantAiAssistantCard extends HTMLElement {
         case "volume": {
           const level = Math.max(0, Math.min(100, Math.round(Number(spotify.data?.level ?? spotify.level))));
           if (Number.isNaN(level)) return;
-          await this._spotifyApi(`/me/player/volume?volume=${level}`, { method: "PUT" });
+          await this._spotifyApi(`/me/player/volume?volume_percent=${level}`, { method: "PUT" });
           this._messages.push({ role: "assistant", text: `♪ Volume set to ${level}%.` });
           break;
         }
