@@ -206,6 +206,9 @@ async def handle_chat(request: web.Request) -> web.Response:
     async with aiohttp.ClientSession(timeout=timeout) as session:
         try:
             response = await _groq_chat(session, opts, messages, model)
+            remaining = response.headers.get("x-ratelimit-remaining-tokens")
+            if remaining is not None:
+                _LOGGER.info("groq tokens remaining: %s", remaining)
             if not response.ok and response.status not in (401, 403) and model != FALLBACK_MODEL:
                 response = await _groq_chat(session, opts, messages, FALLBACK_MODEL)
             if not response.ok and opts.get("web_search"):
@@ -215,11 +218,17 @@ async def handle_chat(request: web.Request) -> web.Response:
                 if retry.ok:
                     response = retry
             if not response.ok:
+                raw = await response.text()
                 detail = ""
                 try:
-                    detail = (await response.json()).get("error", {}).get("message", "")
+                    detail = json.loads(raw).get("error", {}).get("message", "")
                 except Exception:
-                    detail = ""
+                    detail = raw[:200]
+                remaining = response.headers.get("x-ratelimit-remaining-tokens")
+                _LOGGER.warning(
+                    "groq upstream %s: %s (tokens remaining: %s)",
+                    response.status, detail or "unknown error", remaining or "?",
+                )
                 return web.json_response(
                     {"error": f"Groq request failed ({response.status}): {detail or 'unknown error'}"},
                     status=502,

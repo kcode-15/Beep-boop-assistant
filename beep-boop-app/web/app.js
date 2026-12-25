@@ -437,20 +437,25 @@ async function weatherContext() {
   }
 }
 
+const HOME_CONTEXT_RE = /\b(light|lights|lamp|switch|plug|outlet|temperature|thermostat|climate|hvac|solar|power|energy|sensor|device|devices|entity|entities|automation|automations|scene|tv|television|speaker|volume|vacuum|fan|lock|door|window|blind|curtain|cover|camera|todo|shopping|counter|timer|schedule|turn (on|off)|dim|brightness|hot|cold|degrees|kitchen|bedroom|bathroom|garage|office|living room|laundry|garden|patio|deck)\b/i;
+
 async function requestAssistant(question) {
-  const entities = Object.values(state.hass?.states || {})
-    .filter((s) => {
-      const domain = s.entity_id.split(".")[0];
-      return CONTEXT_DOMAINS.has(domain) && domain !== "update";
-    })
-    .sort((a, b) => Number(READ_ONLY_DOMAINS.has(b.entity_id.split(".")[0]))
-      - Number(READ_ONLY_DOMAINS.has(a.entity_id.split(".")[0])))
-    .slice(0, 200)
-    .map((s) => {
-      const name = s.attributes?.friendly_name;
-      const unit = s.attributes?.unit_of_measurement;
-      return `${s.entity_id}|${s.state}${unit ? ` ${unit}` : ""}${name && name !== s.entity_id ? `|${name}` : ""}`;
-    });
+  const wantsHome = HOME_CONTEXT_RE.test(question);
+  const entities = wantsHome
+    ? Object.values(state.hass?.states || {})
+      .filter((s) => {
+        const domain = s.entity_id.split(".")[0];
+        return CONTEXT_DOMAINS.has(domain) && domain !== "update";
+      })
+      .sort((a, b) => Number(READ_ONLY_DOMAINS.has(b.entity_id.split(".")[0]))
+        - Number(READ_ONLY_DOMAINS.has(a.entity_id.split(".")[0])))
+      .slice(0, 200)
+      .map((s) => {
+        const name = s.attributes?.friendly_name;
+        const unit = s.attributes?.unit_of_measurement;
+        return `${s.entity_id}|${s.state}${unit ? ` ${unit}` : ""}${name && name !== s.entity_id ? `|${name}` : ""}`;
+      })
+    : null;
   const spotifyConnected = !!state.spotify;
   const weather = await weatherContext();
   const now = new Date();
@@ -491,7 +496,9 @@ async function requestAssistant(question) {
     state.memories.length
       ? `Things you remember about the user (use naturally, don't recite them robotically):\n${state.memories.map((m) => `- ${m}`).join("\n")}`
       : "",
-    `Available Home Assistant entities, format entity_id|state[ unit][|friendly name] (limited to 200):\n${entities.join("\n")}`,
+    entities
+      ? `Available Home Assistant entities, format entity_id|state[ unit][|friendly name] (limited to 200):\n${entities.join("\n")}`
+      : "Home Assistant entity details are omitted for this message to save tokens — when the user asks you to control a device, use its friendly name in the action's \"entity\" field and the app will resolve the closest match.",
   ].filter(Boolean).join("\n\n");
 
   const messages = history.length
