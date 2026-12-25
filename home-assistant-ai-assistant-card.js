@@ -2420,10 +2420,17 @@ class HomeAssistantAiAssistantEditor extends HTMLElement {
     }
   }
 
+  _callWS(message) {
+    const hass = this._hass || document.querySelector("home-assistant")?.hass;
+    if (typeof hass?.callWS === "function") return hass.callWS(message);
+    if (typeof hass?.connection?.sendMessagePromise === "function") return hass.connection.sendMessagePromise(message);
+    return Promise.reject(new Error("no websocket connection"));
+  }
+
   async _createDashboard(button) {
     const hass = this._hass || document.querySelector("home-assistant")?.hass;
-    if (!hass?.callWS) {
-      this._dashStatus = "Dashboard creation isn't available here — use the card's fullscreen button instead.";
+    if (typeof hass?.callWS !== "function" && typeof hass?.connection?.sendMessagePromise !== "function") {
+      this._dashStatus = `Dashboard creation isn't available here (no websocket connection found — hass=${hass ? "present" : "missing"}). Use the card's fullscreen button instead.`;
       this.render();
       return;
     }
@@ -2431,10 +2438,10 @@ class HomeAssistantAiAssistantEditor extends HTMLElement {
     this._dashStatus = "Creating dashboard…";
     this.render();
     try {
-      const dashboards = await hass.callWS({ type: "lovelace/dashboards/list" });
+      const dashboards = await this._callWS({ type: "lovelace/dashboards/list" });
       const exists = (dashboards || []).some((d) => d.url_path === "beep-boop");
       if (!exists) {
-        await hass.callWS({
+        await this._callWS({
           type: "lovelace/dashboards/create",
           url_path: "beep-boop",
           title: "Beep Boop",
@@ -2442,7 +2449,7 @@ class HomeAssistantAiAssistantEditor extends HTMLElement {
           show_in_sidebar: true,
           require_admin: false,
         });
-        await hass.callWS({
+        await this._callWS({
           type: "lovelace/config/save",
           url_path: "beep-boop",
           config: {
