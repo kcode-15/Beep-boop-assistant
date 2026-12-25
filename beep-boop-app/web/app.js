@@ -413,7 +413,10 @@ async function weatherContext() {
     ).then((r) => r.json());
     const place = geo.results?.[0];
     if (!place) return "";
-    const useFahrenheit = (navigator.language || "en-US").toLowerCase().startsWith("en-us");
+    const unitPref = state.config?.temp_unit;
+    const useFahrenheit = unitPref
+      ? unitPref === "f"
+      : (navigator.language || "en-US").toLowerCase().startsWith("en-us");
     const unitParam = useFahrenheit ? "fahrenheit" : "celsius";
     const speedUnit = useFahrenheit ? "mph" : "kmh";
     const wx = await fetch(
@@ -1271,11 +1274,20 @@ function renderSettings() {
     langSel.append(opt);
   }
   const wsSel = h("select");
+  wsSel.id = "pref-ws";
   for (const [val, text] of [["false", "Off"], ["true", "On — Groq browser search"]]) {
     const opt = h("option", "", text);
     opt.value = val;
     opt.selected = (cfg.web_search ? "true" : "false") === val;
     wsSel.append(opt);
+  }
+  const unitSel = h("select");
+  unitSel.id = "pref-unit";
+  for (const [val, text] of [["", "Auto — match browser"], ["c", "Celsius (°C)"], ["f", "Fahrenheit (°F)"]]) {
+    const opt = h("option", "", text);
+    opt.value = val;
+    opt.selected = (cfg.temp_unit || "") === val;
+    unitSel.append(opt);
   }
 
   const cityInput = h("input");
@@ -1296,6 +1308,7 @@ function renderSettings() {
     fieldRow("Voice", voiceSel),
     fieldRow("Reply language", langSel),
     fieldRow("Web search", wsSel),
+    fieldRow("Temperature", unitSel),
     fieldRow("Weather city", cityInput),
   );
 
@@ -1356,9 +1369,11 @@ function renderSettings() {
       language: langSel.value || "",
       web_search: wsSel.value === "true",
       weather_location: cityInput.value.trim(),
+      temp_unit: unitSel.value || "",
     };
     saveJSON(APP_PREFS_KEY, prefs);
     Object.assign(state.config, prefs);
+    state.weatherCache = null;
     statusLine.textContent = "Preferences saved";
   });
   const backBtn = h("button", "btn-secondary", "Back to chat");
@@ -1485,7 +1500,7 @@ function panelConfig(stateData) {
   };
   const prefs = loadJSON(APP_PREFS_KEY, {});
   if (prefs && typeof prefs === "object") {
-    for (const key of ["tts_voice", "language", "weather_location", "web_search"]) {
+    for (const key of ["tts_voice", "language", "weather_location", "web_search", "temp_unit"]) {
       if (Object.hasOwn(prefs, key)) config[key] = prefs[key];
     }
   }
