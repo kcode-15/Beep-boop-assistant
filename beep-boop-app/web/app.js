@@ -2752,8 +2752,25 @@ function beepBoopPanelConfig(state) {
   };
 }
 
+function beepBoopGetHass() {
+  try {
+    const parentDoc = window.parent && window.parent.document;
+    const fromElement = parentDoc && parentDoc.querySelector("home-assistant")?.hass;
+    return fromElement || window.parent?.hass || window.hass || null;
+  } catch {
+    return window.hass || null;
+  }
+}
+
 async function beepBoopBoot() {
-  const hass = (window.parent && window.parent.hass) || window.hass || null;
+  let hass = null;
+  const deadline = Date.now() + 30000;
+  while (Date.now() < deadline) {
+    hass = beepBoopGetHass();
+    if (hass && (hass.callWS || hass.callService || hass.states)) break;
+    hass = null;
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  }
   if (!hass) {
     document.body.innerHTML =
       '<div style="color:#f3f6fa;font-family:sans-serif;padding:40px;text-align:center">Beep Boop needs to run inside Home Assistant.</div>';
@@ -2769,7 +2786,7 @@ async function beepBoopBoot() {
   card.setConfig(beepBoopPanelConfig(state || {}));
   document.body.append(card);
   window.setInterval(() => {
-    const current = window.parent?.hass || window.hass;
+    const current = beepBoopGetHass();
     if (current && card.hass !== current) card.hass = current;
   }, 5000);
 }
