@@ -227,20 +227,22 @@ async def handle_stt(request: web.Request) -> web.Response:
     timeout = aiohttp.ClientTimeout(total=60)
     async with aiohttp.ClientSession(timeout=timeout) as session:
         try:
+            form = aiohttp.FormData()
+            form.add_field("file", audio_bytes, filename=f"recording.{extension}", content_type=mime)
             eleven_key = opts.get("elevenlabs_api_key")
             if eleven_key:
+                form.add_field("model_id", "scribe_v1")
                 response = await session.post(
                     ELEVENLABS_STT_URL,
                     headers={"xi-api-key": eleven_key},
-                    data={"model_id": "scribe_v1"},
-                    files={"file": (f"recording.{extension}", audio_bytes, mime)},
+                    data=form,
                 )
             elif opts.get("groq_api_key"):
+                form.add_field("model", GROQ_STT_MODEL)
                 response = await session.post(
                     GROQ_STT_URL,
                     headers={"Authorization": f"Bearer {opts['groq_api_key']}"},
-                    data={"model": GROQ_STT_MODEL},
-                    files={"file": (f"recording.{extension}", audio_bytes, mime)},
+                    data=form,
                 )
             else:
                 return web.json_response(
