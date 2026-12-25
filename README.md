@@ -25,6 +25,8 @@ HACS cannot launch a frontend-card wizard during installation, so setup starts t
 - **Context**: the card sends recent conversation history (last 20 messages), the current date/time, now-playing track, weather, and memories to the model so answers stay coherent.
 - **HA Assist bridge**: when your Home Assistant has a conversation agent configured, Beep Boop can delegate requests to it — unlocking every integration Assist knows about (calendars, todo apps, etc.).
 - **Navigate & images**: ask it to open a dashboard page ("take me to the kitchen view") or show pictures ("what does the Eiffel Tower look like" — pulls from Wikipedia).
+- **Live scores**: say "put on the NBA game" or "what's the NBL score" and Beep Boop pulls the live scoreboard from ESPN and shows a score card — supports NBA, NBL, NHL, NFL, MLB, and the Premier League.
+- **Web search**: enable it in the setup wizard to give GPT-OSS models Groq's built-in browser search for current events and live facts.
 - **More devices**: timers, todo lists, vacuums, counters, input helpers (text/number/select/datetime), buttons, updates, and notifications can all be controlled — notifications and update installs always ask for confirmation first.
 - Routine light, switch, fan, media, timer, todo, vacuum, and input-boolean controls can run without another prompt. Locks, covers, alarms, scripts, climate controls, scenes, and all other services require confirmation.
 - Service calls are limited to supported domains, existing entities, and services Home Assistant exposes.

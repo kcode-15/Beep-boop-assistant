@@ -10,6 +10,15 @@ const SPOTIFY_AUTH_URL = "https://accounts.spotify.com/authorize";
 const SPOTIFY_TOKEN_URL = "https://accounts.spotify.com/api/token";
 const SPOTIFY_API = "https://api.spotify.com/v1";
 const SPOTIFY_SCOPES = "user-read-playback-state user-modify-playback-state user-read-currently-playing";
+const SPORTS_LEAGUES = {
+  nba: { path: "basketball/nba", label: "NBA" },
+  nbl: { path: "basketball/nbl", label: "NBL" },
+  nhl: { path: "hockey/nhl", label: "NHL" },
+  nfl: { path: "football/nfl", label: "NFL" },
+  mlb: { path: "baseball/mlb", label: "MLB" },
+  epl: { path: "soccer/eng.1", label: "Premier League" },
+};
+
 const WMO_CONDITIONS = {
   0: "clear skies", 1: "mostly clear", 2: "partly cloudy", 3: "overcast",
   45: "foggy", 48: "icy fog",
@@ -115,9 +124,6 @@ const CARD_STYLE = `
     padding: 56px clamp(16px, 4vw, 48px) 56px;
     text-align: center;
     overflow: hidden;
-    background:
-      radial-gradient(ellipse 60% 42% at 50% 30%, #20333d 0%, transparent 70%),
-      radial-gradient(ellipse 80% 50% at 50% 110%, #17242c 0%, transparent 70%);
   }
   .setup-screen {
     --primary-text-color: #f5f5f5;
@@ -212,13 +218,29 @@ const CARD_STYLE = `
     width: clamp(82px, 16vw, 132px);
     height: clamp(100px, 20vh, 160px);
     border-radius: 44%;
-    background: linear-gradient(160deg, #9fdcf2 0%, #80c9e7 55%, #5fb2d9 100%);
-    box-shadow: 0 0 44px #80c9e733, inset 0 -10px 24px #2e7ea633;
-    transform: scaleY(.96);
-    transition: transform .22s ease, opacity .22s ease, box-shadow .3s ease;
     flex-shrink: 0;
+    animation: eye-drift 12s ease-in-out infinite;
   }
-  .eye::before {
+  .eye:nth-child(2) { animation-delay: -6s; animation-duration: 13.5s; }
+  @keyframes eye-drift {
+    0%, 100% { transform: translate(0, 0); }
+    20% { transform: translate(9px, -7px); }
+    40% { transform: translate(-11px, -4px); }
+    60% { transform: translate(7px, 8px); }
+    80% { transform: translate(-8px, 5px); }
+  }
+  .eye-fill {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: linear-gradient(160deg, #b8e6f5 0%, #80c9e7 55%, #4ea8cf 100%);
+    box-shadow: inset 0 -12px 22px #2e7ea633, inset 0 8px 18px #e8f7fd55;
+    transform: scaleY(.96);
+    transform-origin: center;
+    animation: blink 5.6s ease-in-out infinite;
+  }
+  .eye:nth-child(2) .eye-fill { animation-delay: -2.8s; animation-duration: 6.4s; }
+  .eye-fill::before {
     content: "";
     position: absolute;
     top: 10%;
@@ -227,10 +249,15 @@ const CARD_STYLE = `
     height: 16%;
     border-radius: 50%;
     background: #e8f7fd;
-    opacity: .55;
+    opacity: .6;
     filter: blur(3px);
     transform: rotate(-18deg);
     pointer-events: none;
+  }
+  @keyframes blink {
+    0%, 90%, 100% { transform: scaleY(.96); }
+    93% { transform: scaleY(.1); }
+    96% { transform: scaleY(.96); }
   }
   .pupil {
     position: absolute;
@@ -240,26 +267,29 @@ const CARD_STYLE = `
     height: 44%;
     border-radius: 50%;
     background: radial-gradient(circle at 38% 32%, #2f7ea6 0%, #11405c 62%, #0a2438 100%);
-    box-shadow: 0 0 14px #0a2438aa;
+    box-shadow: 0 0 10px #0a243833;
     transform: translate(-50%, -50%);
-    animation: wander 7s ease-in-out infinite;
+    animation: wander 6.5s ease-in-out infinite;
     will-change: transform;
   }
-  .eye:nth-child(2) .pupil { animation-duration: 8.6s; animation-delay: -4.2s; }
+  .eye:nth-child(2) .pupil { animation-duration: 7.8s; animation-delay: -3.9s; }
   .eyes.gazing .pupil { animation-play-state: paused; }
   @keyframes wander {
     0%, 100% { transform: translate(-50%, -50%) translate(0, 0); }
-    14% { transform: translate(-50%, -50%) translate(13px, -9px); }
-    28% { transform: translate(-50%, -50%) translate(-11px, -15px); }
-    42% { transform: translate(-50%, -50%) translate(-15px, 7px); }
-    56% { transform: translate(-50%, -50%) translate(9px, 13px); }
-    70% { transform: translate(-50%, -50%) translate(14px, -5px); }
-    84% { transform: translate(-50%, -50%) translate(-9px, 11px); }
+    12% { transform: translate(-50%, -50%) translate(16px, -12px); }
+    25% { transform: translate(-50%, -50%) translate(-14px, -18px); }
+    38% { transform: translate(-50%, -50%) translate(-18px, 9px); }
+    50% { transform: translate(-50%, -50%) translate(0, 16px); }
+    63% { transform: translate(-50%, -50%) translate(15px, 10px); }
+    75% { transform: translate(-50%, -50%) translate(18px, -8px); }
+    88% { transform: translate(-50%, -50%) translate(-12px, 14px); }
   }
-  .listening .eye { animation: pulse 1s ease-in-out infinite alternate; }
-  .thinking .eye { animation: think 1.25s ease-in-out infinite alternate; }
+  .listening .eye-fill { animation: pulse 1s ease-in-out infinite alternate; }
+  .thinking .eye-fill { animation: think 1.25s ease-in-out infinite alternate; }
   @keyframes pulse { to { transform: scaleY(.86); } }
   @keyframes think { to { opacity: .7; } }
+  .screen { transition: box-shadow .25s ease; }
+  .screen.listening { box-shadow: inset 0 0 0 3px #80c9e7, inset 0 0 70px #80c9e733; }
   .hint { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .conversation {
     display: grid;
@@ -456,6 +486,41 @@ const EDITOR_STYLE = `
     border-radius: 12px;
     object-fit: cover;
   }
+  .score-card {
+    margin-top: 12px;
+    padding: 12px 14px;
+    border-radius: 14px;
+    background: #191b1e;
+    border: 1px solid #34383c;
+    max-width: 340px;
+  }
+  .score-card.live { border-color: #e05555; box-shadow: 0 0 18px #e0555533; }
+  .score-card.final { border-color: #4a7a4a; }
+  .score-league {
+    color: #80c9e7;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+    margin-bottom: 8px;
+  }
+  .score-card.live .score-league { color: #ff8a8a; }
+  .score-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 3px 0;
+  }
+  .score-logo { width: 22px; height: 22px; object-fit: contain; }
+  .score-name { flex: 1; font-size: 14px; }
+  .score-value { font-size: 17px; font-variant-numeric: tabular-nums; }
+  .score-detail {
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1px solid #34383c;
+    color: #aeb3b8;
+    font-size: 12px;
+  }
 `;
 
 function element(tag, className, text) {
@@ -544,6 +609,7 @@ function parseAssistantResponse(content) {
     navigate: typeof result.navigate === "string" && result.navigate.trim() ? result.navigate.trim() : null,
     image: typeof result.image === "string" && result.image.trim() ? result.image.trim() : null,
     assist: typeof result.assist === "string" && result.assist.trim() ? result.assist.trim() : null,
+    sports: typeof result.sports === "string" && result.sports.trim() ? result.sports.trim().toLowerCase() : null,
   };
 }
 
@@ -763,7 +829,7 @@ class HomeAssistantAiAssistantCard extends HTMLElement {
       this.shadowRoot.append(style, card);
       return;
     }
-    const screen = element("main", "screen");
+    const screen = element("main", `screen${this._listening ? " listening" : ""}`);
     const brand = element("header", "brand");
     const clock = element("div", "clock-line");
     const now = new Date();
@@ -821,7 +887,9 @@ class HomeAssistantAiAssistantCard extends HTMLElement {
     eyes.setAttribute("aria-hidden", "true");
     for (let i = 0; i < 2; i += 1) {
       const eye = element("div", "eye");
-      eye.append(element("span", "pupil"));
+      const fill = element("div", "eye-fill");
+      fill.append(element("span", "pupil"));
+      eye.append(fill);
       eyes.append(eye);
     }
     screen.append(eyes, element("p", "hint", this._hintText()));
@@ -853,6 +921,7 @@ class HomeAssistantAiAssistantCard extends HTMLElement {
             img.loading = "lazy";
             responseColumn.append(img);
           }
+          if (answer.sports) responseColumn.append(this._scoreCard(answer.sports));
         }
       } else {
         responseColumn.append(element("p", "dialog-text pending", this._busy ? "Thinking…" : ""));
@@ -1310,6 +1379,75 @@ class HomeAssistantAiAssistantCard extends HTMLElement {
     this.render();
   }
 
+  async _showScoreboard(leagueKey) {
+    const league = SPORTS_LEAGUES[String(leagueKey || "").toLowerCase()];
+    if (!league) {
+      this._messages.push({ role: "assistant", text: `I don't have a scoreboard for "${leagueKey}" — try nba, nbl, nhl, nfl, mlb, or epl.`, error: true });
+      this.render();
+      return;
+    }
+    try {
+      const data = await fetch(
+        `https://site.api.espn.com/apis/site/v2/sports/${league.path}/scoreboard`,
+      ).then((r) => (r.ok ? r.json() : null));
+      const events = data?.events || [];
+      if (!events.length) throw new Error(`no ${league.label} games scheduled`);
+      const stateOf = (e) => e.competitions?.[0]?.status?.type?.state;
+      const pick = events.find((e) => stateOf(e) === "in")
+        || events.find((e) => stateOf(e) === "pre")
+        || events[events.length - 1];
+      const comp = pick.competitions[0];
+      const st = comp.status.type || {};
+      const byHome = {};
+      for (const c of comp.competitors || []) byHome[c.homeAway] = c;
+      const home = byHome.home || {};
+      const away = byHome.away || {};
+      const state = st.state === "in" ? "live" : st.state === "post" ? "final" : "upcoming";
+      const detail = st.detail || (state === "final" ? "Final" : "");
+      const shortName = (team) => team?.shortDisplayName || team?.displayName || team?.name || "TBD";
+      const sports = {
+        league: league.label,
+        state,
+        detail,
+        away: { name: shortName(away.team), score: away.score ?? "–", logo: away.team?.logo },
+        home: { name: shortName(home.team), score: home.score ?? "–", logo: home.team?.logo },
+      };
+      const scoreline = `${sports.away.name} ${sports.away.score}, ${sports.home.name} ${sports.home.score}`;
+      const summary = state === "live"
+        ? `Live ${league.label}: ${scoreline}${detail ? ` — ${detail}` : ""}.`
+        : state === "final"
+          ? `Final ${league.label}: ${scoreline}${detail && detail !== "Final" ? ` — ${detail}` : ""}.`
+          : `${league.label}: ${sports.away.name} at ${sports.home.name}${detail ? ` — ${detail}` : ""}.`;
+      this._messages.push({ role: "assistant", text: summary, sports });
+      this._speak(summary);
+      this.render();
+    } catch (error) {
+      this._messages.push({ role: "assistant", text: `Scoreboard: ${error.message || "couldn't reach ESPN"}`, error: true });
+      this.render();
+    }
+  }
+
+  _scoreCard(s) {
+    const card = element("div", `score-card ${s.state}`);
+    const leagueLine = element("div", "score-league", `${s.league}${s.state === "live" ? " · LIVE" : s.state === "final" ? " · FINAL" : ""}`);
+    card.append(leagueLine);
+    for (const team of [s.away, s.home]) {
+      const row = element("div", "score-row");
+      if (team.logo) {
+        const logo = element("img", "score-logo");
+        logo.src = team.logo;
+        logo.alt = "";
+        logo.loading = "lazy";
+        row.append(logo);
+      }
+      row.append(element("span", "score-name", team.name));
+      row.append(element("b", "score-value", String(team.score)));
+      card.append(row);
+    }
+    if (s.detail) card.append(element("div", "score-detail", s.detail));
+    return card;
+  }
+
   async _runSpotifyAction(spotify) {
     if (!spotify || typeof spotify !== "object" || !this._spotify) return;
     try {
@@ -1639,6 +1777,7 @@ class HomeAssistantAiAssistantCard extends HTMLElement {
       if (result.navigate) this._navigate(result.navigate);
       if (result.image) await this._showWikiImage(result.image);
       if (result.assist) await this._runAssistAction(result.assist);
+      if (result.sports) await this._showScoreboard(result.sports);
       this._status = this._pendingActions.length ? "Action needs confirmation" : "Ready";
     } catch (error) {
       this._messages.push({ role: "assistant", text: error.message || "The request failed.", error: true });
@@ -1706,7 +1845,7 @@ class HomeAssistantAiAssistantCard extends HTMLElement {
       "Use only the supplied entity IDs for Home Assistant actions. Never invent an entity, service, or action result.",
       "For Home Assistant actions, return JSON with exactly this shape: {\"reply\":\"short spoken reply\",\"actions\":[{\"domain\":\"light\",\"service\":\"turn_on\",\"entity_id\":\"light.example\",\"data\":{}}]}. Common services include turn_on, turn_off, toggle, start, pause, stop, open, close, set_temperature, set_hvac_mode, volume_up, volume_down, media_play, and domain-specific ones like timer.start or vacuum.return_to_base.",
       "For answers or no action, return {\"reply\":\"...\",\"actions\":[]}. Return JSON only.",
-      "Extra powers you can invoke by adding fields to your JSON: \"navigate\":\"/lovelace/path\" opens a dashboard page when the user asks to go somewhere; \"image\":\"search terms\" shows a Wikipedia photo in the chat (use for 'show me', 'what does X look like'); \"assist\":\"question\" asks Home Assistant's own Assist agent, which can reach calendars, todo apps, and other integrations you don't have direct access to — use it for requests about external services like calendar events or reminders in other apps." + (this._hasAssist() ? "" : " (Assist is not configured on this Home Assistant — skip this field.)"),
+      "Extra powers you can invoke by adding fields to your JSON: \"navigate\":\"/lovelace/path\" opens a dashboard page when the user asks to go somewhere; \"image\":\"search terms\" shows a Wikipedia photo in the chat (use for 'show me', 'what does X look like'); \"assist\":\"question\" asks Home Assistant's own Assist agent, which can reach calendars, todo apps, and other integrations you don't have direct access to — use it for requests about external services like calendar events or reminders in other apps. \"sports\":\"nba\" (or nbl, nhl, nfl, mlb, epl) shows a live scoreboard card — use it when the user asks about a game, the score, or says things like 'put on the game'." + (this._hasAssist() ? "" : " (Assist is not configured on this Home Assistant — skip the assist field.)"),
       "You have a memory. When the user tells you something worth remembering long-term — their name, preferences, favorite things, facts about their life, inside jokes — add \"memory\":\"the fact as a short standalone sentence\" to your JSON. When they ask you to forget something, add \"forget_memory\":\"the text to match\". Only store things the user explicitly shares or asks you to remember — never store secrets, passwords, or things they didn't want kept. You can also naturally bring up memories when relevant (\"you mentioned you love Bowie earlier\").",
       "Do not claim an action succeeded; the app will perform it after validating and, for sensitive actions, asking for confirmation.",
       spotifyConnected
@@ -1718,6 +1857,7 @@ class HomeAssistantAiAssistantCard extends HTMLElement {
         ? `Currently playing on Spotify: "${this._spotifyPlayer.item.name}" by ${(this._spotifyPlayer.item.artists || []).map((a) => a.name).join(", ")} (${this._spotifyPlayer.is_playing ? "playing" : "paused"}).`
         : "Nothing is currently playing on Spotify.",
       weather ? `Weather: ${weather}` : "",
+      this._config.web_search ? "Live web search is enabled — use it automatically for current events, news, prices, scores, and anything time-sensitive or you're unsure about." : "",
       this._memories.length
         ? `Things you remember about the user (use naturally, don't recite them robotically):\n${this._memories.map((m) => `- ${m}`).join("\n")}`
         : "",
@@ -1740,6 +1880,7 @@ class HomeAssistantAiAssistantCard extends HTMLElement {
         model: modelId,
         messages,
         ...(modelId.includes("gpt-oss") ? { reasoning_effort: "low" } : {}),
+        ...(this._config.web_search && modelId.includes("gpt-oss") ? { tools: [{ type: "browser_search" }] } : {}),
       }),
     });
     let response = await chat(model);
@@ -1770,6 +1911,7 @@ class HomeAssistantAiAssistantCard extends HTMLElement {
       navigate: parsed.navigate,
       image: parsed.image,
       assist: parsed.assist,
+      sports: parsed.sports,
     };
   }
 
@@ -2144,6 +2286,16 @@ class HomeAssistantAiAssistantEditor extends HTMLElement {
       placeholder: "e.g. 4c1a2b3d4e5f6a7b8c9d0e1f2a3b4c5d",
     });
     parent.append(element("p", "notice", "Playback control requires Spotify Premium on the account you connect. The Client Secret is NOT needed — this uses PKCE browser auth."));
+    const wsLabel = element("label", "", "Web search (current events, news, live facts)");
+    const wsSelect = element("select");
+    wsSelect.name = "web_search";
+    for (const [val, text] of [["false", "Off"], ["true", "On — Groq browser search on GPT-OSS models"]]) {
+      const opt = element("option", "", text);
+      opt.value = val;
+      opt.selected = String(this._draft.web_search ?? "false") === val;
+      wsSelect.append(opt);
+    }
+    parent.append(wsLabel, wsSelect);
     this._field(parent, "weather_location", "Home city for weather (optional)", {
       placeholder: "e.g. Austin — enables live weather in answers",
     });
@@ -2240,6 +2392,7 @@ class HomeAssistantAiAssistantEditor extends HTMLElement {
       tts_voice: this._draft.tts_voice || undefined,
       spotify_client_id: this._draft.spotify_client_id?.trim() || undefined,
       weather_location: this._draft.weather_location?.trim() || undefined,
+      web_search: this._draft.web_search === "true",
       personalization_md: createPersonalization(this._draft),
       _settings_updated_at: Date.now(),
     };
