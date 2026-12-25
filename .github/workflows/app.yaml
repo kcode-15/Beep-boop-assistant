@@ -28,11 +28,16 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Get app version
+        id: version
+        run: echo "version=$(grep '^version:' beep-boop-app/config.yaml | head -1 | awk '{print $2}')" >> "$GITHUB_OUTPUT"
+
       - uses: docker/build-push-action@v6
         with:
           context: ./beep-boop-app
           platforms: linux/amd64,linux/arm64
           push: true
           tags: |
+            ghcr.io/${{ github.repository_owner }}/beep-boop-app:${{ steps.version.outputs.version }}
             ghcr.io/${{ github.repository_owner }}/beep-boop-app:latest
             ghcr.io/${{ github.repository_owner }}/beep-boop-app:${{ github.sha }}

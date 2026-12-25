@@ -9,15 +9,11 @@ description: >-
 arch:
   - amd64
   - aarch64
-init: false
 ingress: true
 ingress_port: 8099
-ingress_entry: /index.html
 panel_icon: mdi:robot-happy
 panel_title: Beep Boop
-homeassistant_api: false
-discovery: []
-image: ghcr.io/kcode-15/beep-boop-app:latest
+image: ghcr.io/kcode-15/beep-boop-app
 options:
   groq_api_key: ""
   model: openai/gpt-oss-120b
