@@ -1218,10 +1218,20 @@ class HomeAssistantAiAssistantCard extends HTMLElement {
     fill.style.width = `${Math.min(100, (live / duration) * 100)}%`;
   }
 
+  _spotifyRedirectUri() {
+    try {
+      const parentUrl = new URL(window.parent.location.href);
+      if (parentUrl.origin === window.location.origin && parentUrl.pathname !== window.location.pathname) {
+        return `${parentUrl.origin}${parentUrl.pathname}`;
+      }
+    } catch {}
+    return `${window.location.origin}${window.location.pathname}`;
+  }
+
   async _spotifyConnect() {
     const clientId = this._config?.spotify_client_id;
     if (!clientId) {
-      this._status = "Add your Spotify Client ID in Settings first";
+      this._status = "Add your Spotify Client ID in app settings first";
       this.render();
       return;
     }
@@ -1233,7 +1243,7 @@ class HomeAssistantAiAssistantCard extends HTMLElement {
     try {
       const verifier = this._base64Url(crypto.getRandomValues(new Uint8Array(64)));
       const challenge = this._base64Url(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)));
-      const redirectUri = `${window.location.origin}${window.location.pathname}`;
+      const redirectUri = this._spotifyRedirectUri();
       window.localStorage.setItem(`${SPOTIFY_STORAGE_KEY}.pending`, JSON.stringify({ verifier, redirect_uri: redirectUri, client_id: clientId }));
       const params = new URLSearchParams({
         client_id: clientId,
@@ -1243,7 +1253,12 @@ class HomeAssistantAiAssistantCard extends HTMLElement {
         code_challenge_method: "S256",
         code_challenge: challenge,
       });
-      window.location.href = `${SPOTIFY_AUTH_URL}?${params}`;
+      const authUrl = `${SPOTIFY_AUTH_URL}?${params}`;
+      try {
+        window.top.location.href = authUrl;
+      } catch {
+        window.location.href = authUrl;
+      }
     } catch (error) {
       this._status = `Spotify connect failed: ${error.message}`;
       this.render();
@@ -1259,11 +1274,22 @@ class HomeAssistantAiAssistantCard extends HTMLElement {
 
   async _spotifyHandleCallback() {
     if (this._spotifyAuthHandled) return;
-    const params = new URLSearchParams(window.location.search);
-    const code = params.get("code");
+    let code = new URLSearchParams(window.location.search).get("code");
+    let codeFromParent = false;
+    if (!code) {
+      try {
+        if (window.parent !== window) {
+          code = new URLSearchParams(window.parent.location.search).get("code");
+          codeFromParent = !!code;
+        }
+      } catch {}
+    }
     if (!code) return;
     this._spotifyAuthHandled = true;
     window.history.replaceState({}, "", window.location.pathname);
+    if (codeFromParent) {
+      try { window.parent.history.replaceState({}, "", window.parent.location.pathname); } catch {}
+    }
     try {
       const pendingRaw = window.localStorage.getItem(`${SPOTIFY_STORAGE_KEY}.pending`);
       window.localStorage.removeItem(`${SPOTIFY_STORAGE_KEY}.pending`);
@@ -2481,6 +2507,8 @@ class HomeAssistantAiAssistantCard extends HTMLElement {
       }
     });
     spotifyRow.append(spotifyState, spotifyBtn);
+    const spotifyHint = element("p", "notice", `Spotify redirect URI: ${this._spotifyRedirectUri()} — whitelist this in your Spotify app settings.`);
+    spotifyRow.append(spotifyHint);
 
     wrap.append(
       row("Voice", voiceSel),
