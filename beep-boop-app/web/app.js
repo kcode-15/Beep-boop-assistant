@@ -186,6 +186,7 @@ function buildShell() {
   els.face = $("face");
   els.statusPill = $("statusPill");
   els.clock = $("clock");
+  els.newChatBtn = $("newChatBtn");
   els.musicBtn = $("musicBtn");
   els.fsBtn = $("fsBtn");
   els.settingsBtn = $("settingsBtn");
@@ -206,6 +207,14 @@ function buildShell() {
   els.hint = $("hint");
   els.musicBack = $("musicBack");
 
+  els.newChatBtn.addEventListener("click", () => {
+    if (!state.messages.length) return;
+    state.messages = [];
+    saveJSON(MESSAGES_STORAGE_KEY, []);
+    renderMessages();
+    setStatus("New chat");
+    setTimeout(() => setStatus("Ready"), 2000);
+  });
   els.settingsBtn.addEventListener("click", () => showView("settings"));
   els.musicBtn.addEventListener("click", () => {
     if (!state.spotify && state.config?.spotify_client_id) {
@@ -427,13 +436,12 @@ async function requestAssistant(question) {
     })
     .sort((a, b) => Number(READ_ONLY_DOMAINS.has(b.entity_id.split(".")[0]))
       - Number(READ_ONLY_DOMAINS.has(a.entity_id.split(".")[0])))
-    .slice(0, 250)
-    .map((s) => ({
-      entity_id: s.entity_id,
-      state: s.state,
-      name: s.attributes?.friendly_name || s.entity_id,
-      unit: s.attributes?.unit_of_measurement || undefined,
-    }));
+    .slice(0, 200)
+    .map((s) => {
+      const name = s.attributes?.friendly_name;
+      const unit = s.attributes?.unit_of_measurement;
+      return `${s.entity_id}|${s.state}${unit ? ` ${unit}` : ""}${name && name !== s.entity_id ? `|${name}` : ""}`;
+    });
   const spotifyConnected = !!state.spotify;
   const weather = await weatherContext();
   const now = new Date();
@@ -456,7 +464,7 @@ async function requestAssistant(question) {
     "Use only the supplied entity IDs for Home Assistant actions. Never invent an entity, service, or action result.",
     "Sensor and other read-only entities are for answering questions (weather stations, solar output, power draw, temperatures, who's home) — you cannot control them.",
     "When the user asks what devices/entities you can see, do NOT dump raw entity_id lists. Give a short friendly summary grouped by type or room (e.g. 'your LG TV, bedroom climate, shopping list, and a bunch of tank lights'), then offer to control or check something specific. Keep it under ~5 lines.",
-    'For Home Assistant actions, return JSON with exactly this shape: {"reply":"short spoken reply","actions":[{"domain":"light","service":"turn_on","entity_id":"light.example","data":{}}]}. Common services include turn_on, turn_off, toggle, start, pause, stop, open, close, set_temperature, set_hvac_mode, volume_up, volume_down, media_play, and domain-specific ones like timer.start or vacuum.return_to_base.',
+    'For Home Assistant actions, return JSON with exactly this shape: {"reply":"short spoken reply","actions":[{"domain":"light","service":"turn_on","entity":"bedroom light","data":{}}]}. The "entity" field can be the exact entity_id OR the device\'s friendly name / a natural description (e.g. "bedroom light", "tank 2", "the TV") — the app resolves the closest matching entity and the user approves it before it runs, so always include your best guess. "domain" should match the entity type (light, switch, climate, media_player, etc). Common services include turn_on, turn_off, toggle, start, pause, stop, open, close, set_temperature, set_hvac_mode, volume_up, volume_down, media_play, and domain-specific ones like timer.start or vacuum.return_to_base.',
     'For answers or no action, return {"reply":"...","actions":[]}. Return JSON only.',
     'Extra powers you can invoke by adding fields to your JSON: "navigate":"/lovelace/path" opens a dashboard page when the user asks to go somewhere; "image":"search terms" shows a Wikipedia photo in the chat (use for \'show me\', \'what does X look like\'); "assist":"question" asks Home Assistant\'s own Assist agent, which can reach calendars, todo apps, and other integrations you don\'t have direct access to — use it for requests about external services like calendar events or reminders in other apps. "sports":"nba" (or nbl, nhl, nfl, mlb, epl) shows a live scoreboard card — use it when the user asks about a game, the score, or says things like \'put on the game\'.' + (hasAssist() ? "" : " (Assist is not configured on this Home Assistant — skip the assist field.)"),
     'You have a memory. When the user tells you something worth remembering long-term — their name, preferences, favorite things, facts about their life, inside jokes — add "memory":"the fact as a short standalone sentence" to your JSON. When they ask you to forget something, add "forget_memory":"the text to match". Only store things the user explicitly shares or asks you to remember — never store secrets, passwords, or things they didn\'t want kept. You can also naturally bring up memories when relevant ("you mentioned you love Bowie earlier").',
@@ -474,7 +482,7 @@ async function requestAssistant(question) {
     state.memories.length
       ? `Things you remember about the user (use naturally, don't recite them robotically):\n${state.memories.map((m) => `- ${m}`).join("\n")}`
       : "",
-    `Available Home Assistant entities (limited to 250):\n${JSON.stringify(entities)}`,
+    `Available Home Assistant entities, format entity_id|state[ unit][|friendly name] (limited to 200):\n${entities.join("\n")}`,
   ].filter(Boolean).join("\n\n");
 
   const messages = history.length
@@ -516,21 +524,69 @@ async function runActions(actions) {
   renderConfirmBar();
 }
 
+function normalizeText(s) {
+  return String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+}
+
+/* Fuzzy-resolve a natural-language device reference ("bedroom light",
+ * "tank 2", "the tv") to the best matching controllable entity_id. */
+function resolveEntity(ref) {
+  if (typeof ref !== "string" || !ref.trim()) return null;
+  const states = state.hass?.states || {};
+  const refNorm = normalizeText(ref);
+  const refCompact = refNorm.replace(/ /g, "");
+  const refTokens = refNorm.split(" ").filter(Boolean);
+  if (!refTokens.length) return null;
+  let best = null;
+  let bestScore = 0;
+  for (const [id, s] of Object.entries(states)) {
+    const domain = id.split(".")[0];
+    if (!ALLOWED_DOMAINS.has(domain)) continue;
+    const name = s.attributes?.friendly_name || "";
+    let score = 0;
+    for (const raw of [id, name]) {
+      const candidate = normalizeText(raw);
+      if (!candidate) continue;
+      const compact = candidate.replace(/ /g, "");
+      if (candidate === refNorm || compact === refCompact) {
+        score = Math.max(score, 1000);
+      } else if (candidate.includes(refNorm) || refNorm.includes(candidate)) {
+        score = Math.max(score, 100 + refTokens.length * 10);
+      } else {
+        const tokens = candidate.split(" ");
+        const hits = refTokens.filter((t) => tokens.includes(t) || candidate.includes(t)).length;
+        if (hits) score = Math.max(score, hits * 25 - candidate.length * 0.1);
+      }
+    }
+    if (refNorm.split(" ").includes(domain)) score += 30;
+    if (score > bestScore) {
+      bestScore = score;
+      best = id;
+    }
+  }
+  return bestScore >= 50 ? best : null;
+}
+
 function validateAction(raw) {
   if (!raw || typeof raw !== "object") return null;
-  const { domain, service, entity_id: entityId, data = {} } = raw;
-  if (typeof domain !== "string" || !ALLOWED_DOMAINS.has(domain)) return null;
+  const { service, entity_id: entityId, data = {} } = raw;
   if (typeof service !== "string" || !/^[a-z0-9_]+$/.test(service)) return null;
-  if (!state.hass?.services?.[domain]?.[service]) return null;
-  if (typeof entityId !== "string" || !entityId.startsWith(`${domain}.`)) return null;
-  if (!state.hass?.states?.[entityId]) return null;
   if (!data || typeof data !== "object" || Array.isArray(data)) return null;
+  const ref = entityId || raw.entity || raw.name || raw.device || raw.target;
+  let resolvedId = null;
+  if (typeof ref === "string" && ref.trim()) {
+    resolvedId = state.hass?.states?.[ref] ? ref : resolveEntity(ref);
+  }
+  if (!resolvedId) return null;
+  const domain = resolvedId.split(".")[0];
+  if (!ALLOWED_DOMAINS.has(domain)) return null;
+  if (!state.hass?.services?.[domain]?.[service]) return null;
   const cleanData = {};
   for (const [key, value] of Object.entries(data).slice(0, 10)) {
     if (!/^[a-z0-9_]+$/i.test(key) || ["entity_id", "device_id", "area_id", "target"].includes(key.toLowerCase())) continue;
     if (["string", "number", "boolean"].includes(typeof value)) cleanData[key] = value;
   }
-  return { domain, service, entity_id: entityId, data: cleanData };
+  return { domain, service, entity_id: resolvedId, data: cleanData };
 }
 
 async function callService(action) {
