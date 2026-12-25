@@ -826,6 +826,7 @@ class HomeAssistantAiAssistantCard extends HTMLElement {
         heading.append(close);
       }
       const editor = document.createElement(EDITOR_TAG);
+      editor.hass = this._hass;
       editor.browserSettings = true;
       editor.setConfig(this._config || { model: DEFAULT_MODEL });
       editor.addEventListener("config-changed", (event) => {
@@ -2420,7 +2421,7 @@ class HomeAssistantAiAssistantEditor extends HTMLElement {
   }
 
   async _createDashboard(button) {
-    const hass = this._hass;
+    const hass = this._hass || document.querySelector("home-assistant")?.hass;
     if (!hass?.callWS) {
       this._dashStatus = "Dashboard creation isn't available here — use the card's fullscreen button instead.";
       this.render();
