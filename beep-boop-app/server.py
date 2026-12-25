@@ -1,8 +1,8 @@
 """Beep Boop app server — serves the assistant UI and proxies AI APIs.
 
-API keys come from the add-on OPTIONS env var (JSON) so they never reach
-the browser. The UI talks to Home Assistant through window.parent.hass
-inside the ingress iframe.
+API keys come from the app's Supervisor options (/data/options.json or
+the Supervisor API) so they never reach the browser. The UI talks to
+Home Assistant through window.parent.hass inside the ingress iframe.
 """
 
 from __future__ import annotations
@@ -11,6 +11,7 @@ import base64
 import json
 import logging
 import os
+import time
 from pathlib import Path
 
 import aiohttp
@@ -46,26 +47,58 @@ OPTION_KEYS = (
     "language",
 )
 
+_OPTIONS_CACHE = {"at": 0.0, "data": {}}
+_OPTIONS_TTL = 15.0
 
-def _options() -> dict:
+
+async def _options() -> dict:
+    """Read app options: Supervisor API, then /data/options.json, then env."""
+    now = time.monotonic()
+    if _OPTIONS_CACHE["at"] and now - _OPTIONS_CACHE["at"] < _OPTIONS_TTL:
+        return _OPTIONS_CACHE["data"]
+
     opts: dict = {}
-    raw = os.environ.get("OPTIONS", "")
-    if raw:
+    # 1) Live options from the Supervisor API (reflects mid-run changes).
+    token = os.environ.get("SUPERVISOR_TOKEN") or os.environ.get("HASSIO_TOKEN")
+    if token:
         try:
-            parsed = json.loads(raw)
-            if isinstance(parsed, dict):
-                opts.update(parsed)
+            timeout = aiohttp.ClientTimeout(total=10)
+            async with aiohttp.ClientSession(timeout=timeout) as session:
+                async with session.get(
+                    "http://supervisor/addons/self/options/config",
+                    headers={"Authorization": f"Bearer {token}"},
+                ) as response:
+                    if response.ok:
+                        parsed = await response.json()
+                        if isinstance(parsed, dict):
+                            opts.update(parsed.get("options") or parsed)
+        except Exception as err:
+            _LOGGER.debug("Supervisor options API failed: %s", err)
+
+    # 2) The Supervisor writes validated options here on every app start.
+    if not opts:
+        try:
+            options_file = Path("/data/options.json")
+            if options_file.exists():
+                parsed = json.loads(options_file.read_text())
+                if isinstance(parsed, dict):
+                    opts.update(parsed.get("options") or parsed)
         except Exception:
             pass
-    # Fallback: Supervisor may also inject each option as its own env var.
+
+    # 3) Last resort: individual env vars (legacy mode).
     for key in OPTION_KEYS:
         for env_name in (key, key.upper()):
             value = os.environ.get(env_name)
             if value not in (None, "", "null"):
-                opts[key] = value
+                opts.setdefault(key, value)
                 break
+
     if isinstance(opts.get("web_search"), str):
         opts["web_search"] = opts["web_search"].strip().lower() in ("1", "true", "yes", "on")
+
+    _OPTIONS_CACHE["at"] = now
+    _OPTIONS_CACHE["data"] = opts
     return opts
 
 
@@ -104,7 +137,7 @@ async def handle_app_js(request: web.Request) -> web.Response:
 
 
 async def handle_state(request: web.Request) -> web.Response:
-    return web.json_response(_public_state(_options()))
+    return web.json_response(_public_state(await _options()))
 
 
 async def _groq_chat(session: aiohttp.ClientSession, opts: dict, messages: list, model: str):
@@ -124,7 +157,7 @@ async def _groq_chat(session: aiohttp.ClientSession, opts: dict, messages: list,
 
 
 async def handle_chat(request: web.Request) -> web.Response:
-    opts = _options()
+    opts = await _options()
     if not opts.get("groq_api_key"):
         return web.json_response(
             {"error": "Beep Boop isn't configured — add a Groq API key in the app's settings."},
@@ -161,7 +194,7 @@ async def handle_chat(request: web.Request) -> web.Response:
 
 
 async def handle_stt(request: web.Request) -> web.Response:
-    opts = _options()
+    opts = await _options()
     data = await _json(request)
     audio_b64 = data.get("audio") or ""
     if "," in audio_b64:
@@ -216,7 +249,7 @@ async def handle_stt(request: web.Request) -> web.Response:
 
 
 async def handle_tts(request: web.Request) -> web.Response:
-    opts = _options()
+    opts = await _options()
     api_key = opts.get("elevenlabs_api_key")
     voice_id = opts.get("elevenlabs_voice_id")
     if not (api_key and voice_id):
@@ -260,12 +293,12 @@ async def handle_tts(request: web.Request) -> web.Response:
 
 
 async def on_startup(app: web.Application) -> None:
-    opts = _options()
+    opts = await _options()
     _LOGGER.info(
-        "Beep Boop starting — model=%s, chat_configured=%s, options_env=%s, keys_set=%s",
+        "Beep Boop starting — model=%s, chat_configured=%s, options_src=%s, keys_set=%s",
         opts.get("model") or DEFAULT_MODEL,
         bool(opts.get("groq_api_key")),
-        bool(os.environ.get("OPTIONS")),
+        "api" if (os.environ.get("SUPERVISOR_TOKEN") or os.environ.get("HASSIO_TOKEN")) else "file/env",
         sorted(k for k, v in opts.items() if v not in (None, "", False)),
     )
 
