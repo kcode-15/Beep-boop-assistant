@@ -25,7 +25,7 @@ PORT = 8099
 
 GROQ_CHAT_URL = "https://api.groq.com/openai/v1/chat/completions"
 GROQ_STT_URL = "https://api.groq.com/openai/v1/audio/transcriptions"
-GROQ_STT_MODEL = "whisper-large-v3-turbo"
+GROQ_STT_MODEL = "whisper-large-v3"
 ELEVENLABS_STT_URL = "https://api.elevenlabs.io/v1/speech-to-text"
 ELEVENLABS_TTS_URL = "https://api.elevenlabs.io/v1/text-to-speech"
 DEFAULT_MODEL = "openai/gpt-oss-120b"
@@ -239,9 +239,14 @@ async def handle_stt(request: web.Request) -> web.Response:
     except Exception:
         return web.json_response({"error": "invalid audio payload"}, status=400)
     mime = data.get("mime") or "audio/webm"
-    extension = (
-        "m4a" if "mp4" in mime or "m4a" in mime else ("ogg" if "ogg" in mime else "webm")
-    )
+    subtype = mime.split("/")[-1].split(";")[0].strip().lower()
+    extension = {
+        "mp4": "m4a", "m4a": "m4a", "x-m4a": "m4a", "aac": "m4a",
+        "mpeg": "mp3", "mp3": "mp3", "mpga": "mp3",
+        "ogg": "ogg", "oga": "ogg", "opus": "ogg",
+        "wav": "wav", "x-wav": "wav", "wave": "wav",
+        "flac": "flac", "webm": "webm",
+    }.get(subtype, "webm")
 
     timeout = aiohttp.ClientTimeout(total=60)
     async with aiohttp.ClientSession(timeout=timeout) as session:

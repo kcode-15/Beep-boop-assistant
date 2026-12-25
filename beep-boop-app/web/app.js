@@ -1780,6 +1780,49 @@ class HomeAssistantAiAssistantCard extends HTMLElement {
     await this._transcribeElevenLabs();
   }
 
+  async _audioToWav(blob) {
+    try {
+      const arrayBuffer = await blob.arrayBuffer();
+      if (typeof OfflineAudioContext === "undefined") return blob;
+      const decodeCtx = new OfflineAudioContext(1, 1, 44100);
+      const decoded = await decodeCtx.decodeAudioData(arrayBuffer);
+      if (!decoded || !decoded.duration) return blob;
+      const rate = 16000;
+      const offline = new OfflineAudioContext(1, Math.max(1, Math.ceil(decoded.duration * rate)), rate);
+      const src = offline.createBufferSource();
+      src.buffer = decoded;
+      src.connect(offline.destination);
+      src.start();
+      const rendered = await offline.startRendering();
+      const pcm = rendered.getChannelData(0);
+      const out = new ArrayBuffer(44 + pcm.length * 2);
+      const view = new DataView(out);
+      const tag = (offset, text) => {
+        for (let i = 0; i < text.length; i++) view.setUint8(offset + i, text.charCodeAt(i));
+      };
+      tag(0, "RIFF");
+      view.setUint32(4, 36 + pcm.length * 2, true);
+      tag(8, "WAVE");
+      tag(12, "fmt ");
+      view.setUint32(16, 16, true);
+      view.setUint16(20, 1, true);
+      view.setUint16(22, 1, true);
+      view.setUint32(24, rate, true);
+      view.setUint32(28, rate * 2, true);
+      view.setUint16(32, 2, true);
+      view.setUint16(34, 16, true);
+      tag(36, "data");
+      view.setUint32(40, pcm.length * 2, true);
+      for (let i = 0; i < pcm.length; i++) {
+        const s = Math.max(-1, Math.min(1, pcm[i]));
+        view.setInt16(44 + i * 2, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+      }
+      return new Blob([out], { type: "audio/wav" });
+    } catch {
+      return blob;
+    }
+  }
+
   async _transcribeServer() {
     const mimeType = this._mediaRecorder?.mimeType || "audio/webm";
     const chunks = this._audioChunks;
@@ -1794,7 +1837,9 @@ class HomeAssistantAiAssistantCard extends HTMLElement {
     this._status = "Transcribing";
     this.render();
     try {
-      const buffer = await audioBlob.arrayBuffer();
+      const wavBlob = await this._audioToWav(audioBlob);
+      const outMime = wavBlob === audioBlob ? mimeType : "audio/wav";
+      const buffer = await wavBlob.arrayBuffer();
       const bytes = new Uint8Array(buffer);
       let binary = "";
       for (let i = 0; i < bytes.length; i += 0x8000) {
@@ -1802,7 +1847,7 @@ class HomeAssistantAiAssistantCard extends HTMLElement {
       }
       const result = await this._api("stt", {
         audio: btoa(binary),
-        mime: mimeType,
+        mime: outMime,
       });
       const text = (result?.text || "").trim();
       if (text) {
