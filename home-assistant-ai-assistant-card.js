@@ -106,8 +106,14 @@ const CARD_STYLE = `
     flex-direction: column;
   }
   ha-card.full-screen {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
     border-radius: 0;
-    min-height: 100vh;
+    height: 100vh;
+    width: 100vw;
+    min-height: 0;
+    box-shadow: none;
   }
   ha-card.full-screen .screen {
     padding-top: 56px;
@@ -649,6 +655,7 @@ class HomeAssistantAiAssistantCard extends HTMLElement {
     this._weatherCache = null;
     this._memories = this._loadMemories();
     this._windowPointerUp = (event) => this._onPointerUp(event);
+    this._windowKeyDown = (event) => this._onKeyDown(event);
   }
 
   _loadSpotifyTokens() {
@@ -763,6 +770,7 @@ class HomeAssistantAiAssistantCard extends HTMLElement {
   connectedCallback() {
     window.addEventListener("pointerup", this._windowPointerUp);
     window.addEventListener("pointercancel", this._windowPointerUp);
+    window.addEventListener("keydown", this._windowKeyDown);
     clearInterval(this._clockTimer);
     this._clockTimer = window.setInterval(() => this._updateClock(), 30_000);
     clearInterval(this._spotifyPollTimer);
@@ -777,6 +785,7 @@ class HomeAssistantAiAssistantCard extends HTMLElement {
   disconnectedCallback() {
     window.removeEventListener("pointerup", this._windowPointerUp);
     window.removeEventListener("pointercancel", this._windowPointerUp);
+    window.removeEventListener("keydown", this._windowKeyDown);
     clearTimeout(this._pressTimer);
     clearTimeout(this._gazeTimer);
     clearInterval(this._clockTimer);
@@ -858,6 +867,15 @@ class HomeAssistantAiAssistantCard extends HTMLElement {
         this.render();
       });
       brand.append(musicBtn);
+    }
+    if (this._config?.full_screen) {
+      const exitFs = element("button", "menu-button");
+      exitFs.type = "button";
+      exitFs.setAttribute("aria-label", "Exit full screen");
+      exitFs.title = "Exit full screen (Esc)";
+      exitFs.append(svgIcon("M9 4H4v5h2V6h3V4zm11 0h-5v2h3v3h2V4zM9 20H4v-5h2v3h3v2zm11 0h-5v-2h3v-3h2v5z", true));
+      exitFs.addEventListener("click", () => this._exitFullscreen());
+      brand.append(exitFs);
     }
     const settings = element("button", "menu-button");
     settings.type = "button";
@@ -959,6 +977,16 @@ class HomeAssistantAiAssistantCard extends HTMLElement {
     }
     clearTimeout(this._gazeTimer);
     this._gazeTimer = window.setTimeout(() => this._releaseEyeGaze(), 2600);
+  }
+
+  _exitFullscreen() {
+    this._saveSettings({ ...this._config, full_screen: false });
+  }
+
+  _onKeyDown(event) {
+    if (event.key === "Escape" && this._config?.full_screen && !this._settingsOpen) {
+      this._exitFullscreen();
+    }
   }
 
   _releaseEyeGaze() {
@@ -2229,7 +2257,7 @@ class HomeAssistantAiAssistantEditor extends HTMLElement {
     const fsLabel = element("label", "", "Full screen mode");
     const fsSelect = element("select");
     fsSelect.name = "full_screen";
-    for (const [val, text] of [["false", "No — fit inside dashboard card"], ["true", "Yes — fill entire screen"]]) {
+    for (const [val, text] of [["false", "No — fit inside dashboard card"], ["true", "Yes — cover the entire screen"]]) {
       const opt = element("option", "", text);
       opt.value = val;
       opt.selected = String(this._draft.full_screen ?? this._config.full_screen ?? "false") === val;
