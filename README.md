@@ -4,6 +4,8 @@ Beep Boop is a full-dashboard Lovelace voice assistant with a matte-black screen
 
 For the best experience, add Beep Boop to a **panel** dashboard view (Settings → Dashboards → Add Dashboard → view type: Panel) so it fills the entire screen edge-to-edge. You can also enable **Full screen mode** in the setup wizard to remove the card border radius.
 
+The setup wizard's review step also offers a **Create fullscreen dashboard** button: it adds a dedicated "Beep Boop" dashboard (with a panel view) to your sidebar and opens it — one click, no YAML needed. Dashboard creation requires an admin user. The fullscreen toggle button in the card's top bar does the same takeover on any dashboard.
+
 ## Install
 
 1. Add this repository to HACS as a custom **Dashboard** repository.

@@ -2169,7 +2169,17 @@ class HomeAssistantAiAssistantEditor extends HTMLElement {
     this._config = {};
     this._draft = {};
     this._step = 0;
+    this._hass = null;
+    this._dashStatus = "";
     this.browserSettings = false;
+  }
+
+  set hass(hass) {
+    this._hass = hass;
+  }
+
+  get hass() {
+    return this._hass;
   }
 
   setConfig(config) {
@@ -2192,6 +2202,7 @@ class HomeAssistantAiAssistantEditor extends HTMLElement {
       web_search: String(this._config.web_search ?? "false"),
     };
     this._step = 0;
+    this._dashStatus = "";
     this.render();
   }
 
@@ -2397,6 +2408,57 @@ class HomeAssistantAiAssistantEditor extends HTMLElement {
     preview.value = personalization;
     parent.append(preview);
     parent.append(element("p", "notice", "Routine light, switch, fan, media, and input-boolean actions can run automatically. Locks, covers, alarms, scripts, scenes, climate controls, and other actions require confirmation. You can change the card settings later."));
+    parent.append(element("p", "notice", "Bonus — create a dedicated Beep Boop page? It adds a sidebar dashboard with a fullscreen panel view, like a built-in assistant screen."));
+    const dashBtn = element("button", "secondary", this._dashStatus === "Creating dashboard…" ? "Creating…" : "Create fullscreen dashboard");
+    dashBtn.type = "button";
+    dashBtn.disabled = this._dashStatus === "Creating dashboard…";
+    dashBtn.addEventListener("click", () => void this._createDashboard(dashBtn));
+    parent.append(dashBtn);
+    if (this._dashStatus && this._dashStatus !== "Creating dashboard…") {
+      parent.append(element("p", "notice", this._dashStatus));
+    }
+  }
+
+  async _createDashboard(button) {
+    const hass = this._hass;
+    if (!hass?.callWS) {
+      this._dashStatus = "Dashboard creation isn't available here — use the card's fullscreen button instead.";
+      this.render();
+      return;
+    }
+    button.disabled = true;
+    this._dashStatus = "Creating dashboard…";
+    this.render();
+    try {
+      const dashboards = await hass.callWS({ type: "lovelace/dashboards/list" });
+      const exists = (dashboards || []).some((d) => d.url_path === "beep-boop");
+      if (!exists) {
+        await hass.callWS({
+          type: "lovelace/dashboards/create",
+          url_path: "beep-boop",
+          title: "Beep Boop",
+          icon: "mdi:robot-happy",
+          show_in_sidebar: true,
+          require_admin: false,
+        });
+        await hass.callWS({
+          type: "lovelace/config/save",
+          url_path: "beep-boop",
+          config: {
+            views: [{
+              type: "panel",
+              title: "Beep Boop",
+              cards: [{ type: `custom:${CARD_TAG}`, full_screen: true }],
+            }],
+          },
+        });
+      }
+      if (typeof hass.navigate === "function") hass.navigate("/beep-boop");
+    } catch (error) {
+      button.disabled = false;
+      this._dashStatus = `Couldn't create the dashboard: ${error?.message || error}. It needs an admin user — or just use the fullscreen button on the card.`;
+      this.render();
+    }
   }
 
   _readFields() {
