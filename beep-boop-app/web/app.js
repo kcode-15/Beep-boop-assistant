@@ -199,7 +199,7 @@ const $ = (id) => document.getElementById(id);
 const els = {};
 
 function buildShell() {
-  els.orb = $("orb");
+  els.face = $("face");
   els.statusPill = $("statusPill");
   els.clock = $("clock");
   els.musicBtn = $("musicBtn");
@@ -269,8 +269,8 @@ function updateHint() {
 }
 
 function updateOrb() {
-  els.orb.classList.toggle("listening", state.listening);
-  els.orb.classList.toggle("thinking", state.busy && !state.listening);
+  els.face.classList.toggle("listening", state.listening);
+  els.face.classList.toggle("thinking", state.busy && !state.listening);
 }
 
 function showView(view) {
@@ -321,6 +321,7 @@ function addAssistantMessage(text, extra = {}) {
 }
 
 function renderMessages() {
+  els.face.classList.toggle("compact", state.messages.length > 0);
   els.messages.replaceChildren();
   for (const msg of state.messages) {
     const bubble = h("div", `msg ${msg.role}${msg.error ? " error" : ""}`, msg.text);
