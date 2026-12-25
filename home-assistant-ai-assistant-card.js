@@ -868,15 +868,19 @@ class HomeAssistantAiAssistantCard extends HTMLElement {
       });
       brand.append(musicBtn);
     }
-    if (this._config?.full_screen) {
-      const exitFs = element("button", "menu-button");
-      exitFs.type = "button";
-      exitFs.setAttribute("aria-label", "Exit full screen");
-      exitFs.title = "Exit full screen (Esc)";
-      exitFs.append(svgIcon("M9 4H4v5h2V6h3V4zm11 0h-5v2h3v3h2V4zM9 20H4v-5h2v3h3v2zm11 0h-5v-2h3v-3h2v5z", true));
-      exitFs.addEventListener("click", () => this._exitFullscreen());
-      brand.append(exitFs);
-    }
+    const fsBtn = element("button", "menu-button");
+    fsBtn.type = "button";
+    const isFullscreen = !!this._config?.full_screen;
+    fsBtn.setAttribute("aria-label", isFullscreen ? "Exit full screen" : "Enter full screen");
+    fsBtn.title = isFullscreen ? "Exit full screen (Esc)" : "Full screen";
+    fsBtn.append(svgIcon(
+      isFullscreen
+        ? "M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3"
+        : "M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3",
+      true,
+    ));
+    fsBtn.addEventListener("click", () => this._toggleFullscreen());
+    brand.append(fsBtn);
     const settings = element("button", "menu-button");
     settings.type = "button";
     settings.setAttribute("aria-label", "Assistant settings");
@@ -979,8 +983,12 @@ class HomeAssistantAiAssistantCard extends HTMLElement {
     this._gazeTimer = window.setTimeout(() => this._releaseEyeGaze(), 2600);
   }
 
+  _toggleFullscreen() {
+    this._saveSettings({ ...this._config, full_screen: !(this._config?.full_screen) });
+  }
+
   _exitFullscreen() {
-    this._saveSettings({ ...this._config, full_screen: false });
+    if (this._config?.full_screen) this._saveSettings({ ...this._config, full_screen: false });
   }
 
   _onKeyDown(event) {
