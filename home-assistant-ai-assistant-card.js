@@ -1,6 +1,8 @@
 const CARD_TAG = "home-assistant-ai-assistant-card";
 const EDITOR_TAG = `${CARD_TAG}-editor`;
-const DEFAULT_MODEL = "nvidia/nemotron-3.5-super-vl:free";
+const DEFAULT_MODEL = "openai/gpt-oss-120b";
+const FALLBACK_MODEL = "openai/gpt-oss-20b";
+const CHAT_API_URL = "https://api.groq.com/openai/v1/chat/completions";
 const SETTINGS_STORAGE_KEY = `${CARD_TAG}.settings`;
 const SPOTIFY_STORAGE_KEY = `${CARD_TAG}.spotify`;
 const MEMORY_STORAGE_KEY = `${CARD_TAG}.memories`;
@@ -735,11 +737,11 @@ class HomeAssistantAiAssistantCard extends HTMLElement {
     style.textContent = CARD_STYLE;
     const card = element("ha-card");
     if (this._config?.full_screen) card.classList.add("full-screen");
-    if (!this._config?.api_key || this._settingsOpen) {
+    if (!this._chatKey() || this._settingsOpen) {
       const setup = element("main", "setup-screen");
       const heading = element("header", "setup-heading");
-      heading.append(element("h1", "", this._config?.api_key ? "Beep Boop settings" : "Set up Beep Boop"));
-      if (this._config?.api_key) {
+      heading.append(element("h1", "", this._chatKey() ? "Beep Boop settings" : "Set up Beep Boop"));
+      if (this._chatKey()) {
         const close = element("button", "settings", "Close");
         close.type = "button";
         close.addEventListener("click", () => {
@@ -926,10 +928,10 @@ class HomeAssistantAiAssistantCard extends HTMLElement {
     input.autocomplete = "off";
     input.placeholder = "Or type a question…";
     input.setAttribute("aria-label", "Type a question");
-    input.disabled = this._busy || !this._config?.api_key;
+    input.disabled = this._busy || !this._chatKey();
     const submit = element("button", "", "Send");
     submit.type = "submit";
-    submit.disabled = this._busy || !this._config?.api_key;
+    submit.disabled = this._busy || !this._chatKey();
     form.append(input, submit);
     form.addEventListener("submit", (event) => {
       event.preventDefault();
@@ -1250,6 +1252,10 @@ class HomeAssistantAiAssistantCard extends HTMLElement {
     return result;
   }
 
+  _chatKey() {
+    return this._config?.api_key || this._config?.groq_api_key || "";
+  }
+
   _hasAssist() {
     return Object.keys(this._hass?.states || {}).some((id) => id.startsWith("conversation."));
   }
@@ -1350,7 +1356,7 @@ class HomeAssistantAiAssistantCard extends HTMLElement {
   _onPointerDown(event) {
     const control = event.target.closest("button, input, textarea, select, a");
     if (event.button !== 0 || (control && !control.classList.contains("mic-button"))) return;
-    if (!this._config?.api_key || this._busy) return;
+    if (!this._chatKey() || this._busy) return;
     event.preventDefault();
     clearTimeout(this._pressTimer);
     this._pressTimer = window.setTimeout(() => this._startRecording(), 160);
@@ -1373,7 +1379,7 @@ class HomeAssistantAiAssistantCard extends HTMLElement {
 
   _startRecording() {
     if (this._listening) return;
-    const sttProvider = this._config?.elevenlabs_api_key ? "elevenlabs" : this._config?.groq_api_key ? "groq" : null;
+    const sttProvider = this._config?.elevenlabs_api_key ? "elevenlabs" : (this._config?.groq_api_key || this._config?.api_key) ? "groq" : null;
     if (sttProvider) {
       this._sttProvider = sttProvider;
       void this._startMediaRecording();
@@ -1588,7 +1594,7 @@ class HomeAssistantAiAssistantCard extends HTMLElement {
       form.append("model", "whisper-large-v3-turbo");
       const response = await fetch("https://api.groq.com/openai/v1/audio/transcriptions", {
         method: "POST",
-        headers: { Authorization: `Bearer ${this._config.groq_api_key}` },
+        headers: { Authorization: `Bearer ${this._config.groq_api_key || this._config.api_key}` },
         body: form,
       });
       if (!response.ok) {
@@ -1618,7 +1624,7 @@ class HomeAssistantAiAssistantCard extends HTMLElement {
   }
 
   async _ask(question) {
-    if (!this._config?.api_key || !this._hass || this._busy) return;
+    if (!this._chatKey() || !this._hass || this._busy) return;
     this._busy = true;
     this._status = "Thinking";
     this._addMessage("user", question);
@@ -1717,31 +1723,28 @@ class HomeAssistantAiAssistantCard extends HTMLElement {
         : "",
       `Available Home Assistant entities (limited to 250):\n${JSON.stringify(entities)}`,
     ].filter(Boolean).join("\n\n");
-    const baseModel = this._config.model || DEFAULT_MODEL;
-    const model = this._config.web_search && !baseModel.includes(":") ? `${baseModel}:online` : baseModel;
+    const model = this._config.model || DEFAULT_MODEL;
     const messages = history.length
       ? [{ role: "system", content: system }, ...history]
       : [
           { role: "system", content: system },
           { role: "user", content: question },
         ];
-    const chat = (modelId) => fetch("https://openrouter.ai/api/v1/chat/completions", {
+    const chat = (modelId) => fetch(CHAT_API_URL, {
       method: "POST",
       headers: {
-        Authorization: `Bearer ${this._config.api_key}`,
+        Authorization: `Bearer ${this._chatKey()}`,
         "Content-Type": "application/json",
-        "X-Title": "Beep Boop Home Assistant Assistant",
       },
       body: JSON.stringify({
         model: modelId,
         messages,
-        reasoning: { effort: "low" },
+        ...(modelId.includes("gpt-oss") ? { reasoning_effort: "low" } : {}),
       }),
     });
     let response = await chat(model);
-    if (!response.ok && response.status !== 401 && response.status !== 403 && !model.includes("openrouter/free")) {
-      const fallback = this._config.web_search ? "openrouter/free:online" : "openrouter/free";
-      if (fallback !== model) response = await chat(fallback);
+    if (!response.ok && response.status !== 401 && response.status !== 403 && model !== FALLBACK_MODEL) {
+      response = await chat(FALLBACK_MODEL);
     }
     if (!response.ok) {
       let detail = "";
@@ -1750,10 +1753,10 @@ class HomeAssistantAiAssistantCard extends HTMLElement {
       } catch {
         detail = "";
       }
-      const hint = /provider|rate.?limit|overload|capacity|429|5\d\d/i.test(detail)
-        ? " (the free model is overloaded right now — try again in a minute or switch Model ID in Settings)"
+      const hint = /rate.?limit|overload|capacity|429|5\d\d/i.test(detail)
+        ? " (Groq's free tier is busy — try again in a minute)"
         : "";
-      throw new Error((detail || `OpenRouter request failed (${response.status}).`) + hint);
+      throw new Error((detail || `Groq request failed (${response.status}).`) + hint);
     }
     const payload = await response.json();
     const content = payload.choices?.[0]?.message?.content;
@@ -2018,7 +2021,7 @@ class HomeAssistantAiAssistantEditor extends HTMLElement {
     const style = element("style");
     style.textContent = EDITOR_STYLE;
     const wrapper = element("section", "wizard");
-    const titles = ["Connect to OpenRouter", "Personalize your assistant", "Review and save"];
+    const titles = ["Connect to Groq", "Personalize your assistant", "Review and save"];
     wrapper.append(element("p", "step", `Setup ${this._step + 1} of 3`));
     wrapper.append(element("h2", "", titles[this._step]));
 
@@ -2039,8 +2042,8 @@ class HomeAssistantAiAssistantEditor extends HTMLElement {
     next.type = "button";
     next.addEventListener("click", () => {
       this._readFields();
-      if (this._step === 0 && !this._draft.api_key.trim()) {
-        this._showError(wrapper, "An OpenRouter API key is required.");
+      if (this._step === 0 && !(this._draft.api_key || "").trim() && !(this._draft.groq_api_key || "").trim()) {
+        this._showError(wrapper, "A Groq API key is required.");
         return;
       }
       if (this._step < 2) {
@@ -2066,10 +2069,10 @@ class HomeAssistantAiAssistantEditor extends HTMLElement {
   }
 
   _renderConnection(parent) {
-    parent.append(element("p", "", "Connect the card to OpenRouter and choose a model. A free model is selected by default."));
-    this._field(parent, "api_key", "OpenRouter API key", {
+    parent.append(element("p", "", "Connect the card to Groq and choose a model. A free model is selected by default — the same key also powers speech-to-text."));
+    this._field(parent, "api_key", "Groq API key", {
       type: "password",
-      placeholder: "sk-or-v1-…",
+      placeholder: "gsk_…",
     });
     this._field(parent, "model", "Model ID", { placeholder: DEFAULT_MODEL });
     const resetModel = element("button", "secondary model-reset", `Reset to default (${DEFAULT_MODEL})`);
@@ -2099,11 +2102,11 @@ class HomeAssistantAiAssistantEditor extends HTMLElement {
     this._field(parent, "elevenlabs_voice_id", "ElevenLabs voice ID", {
       placeholder: "e.g. 21m00Tcm4TlvDq8ikWAM",
     });
-    this._field(parent, "groq_api_key", "Groq API key (optional, free speech-to-text)", {
+    this._field(parent, "groq_api_key", "Groq API key for speech-to-text (optional — same key works)", {
       type: "password",
       placeholder: "gsk_…",
     });
-    parent.append(element("p", "notice", "Speech-to-text priority: ElevenLabs key → Groq key → browser. Groq offers a free tier — get a key at console.groq.com."));
+    parent.append(element("p", "notice", "Speech-to-text priority: ElevenLabs key → Groq key → browser. One Groq key powers both chat and transcription — get a free key at console.groq.com."));
     const ttsLabel = element("label", "", "Text-to-speech voice");
     const ttsSelect = element("select");
     ttsSelect.name = "tts_voice";
@@ -2141,26 +2144,16 @@ class HomeAssistantAiAssistantEditor extends HTMLElement {
       placeholder: "e.g. 4c1a2b3d4e5f6a7b8c9d0e1f2a3b4c5d",
     });
     parent.append(element("p", "notice", "Playback control requires Spotify Premium on the account you connect. The Client Secret is NOT needed — this uses PKCE browser auth."));
-    const wsLabel = element("label", "", "Web search (current events, facts, recommendations)");
-    const wsSelect = element("select");
-    wsSelect.name = "web_search";
-    for (const [val, text] of [["false", "Off"], ["true", "On — uses OpenRouter web search plugin"]]) {
-      const opt = element("option", "", text);
-      opt.value = val;
-      opt.selected = String(this._draft.web_search ?? "false") === val;
-      wsSelect.append(opt);
-    }
-    parent.append(wsLabel, wsSelect);
     this._field(parent, "weather_location", "Home city for weather (optional)", {
       placeholder: "e.g. Austin — enables live weather in answers",
     });
     const storageNotice = this.browserSettings
-      ? "This is a frontend card: settings opened here are saved in this browser's local storage and the key is sent to OpenRouter from your browser."
-      : "This is a frontend card: the key is saved in this dashboard's card configuration and sent from your browser to OpenRouter.";
+      ? "This is a frontend card: settings opened here are saved in this browser's local storage and the key is sent to Groq from your browser."
+      : "This is a frontend card: the key is saved in this dashboard's card configuration and sent from your browser to Groq.";
     const secureNote = window.isSecureContext
       ? ""
       : " Voice recognition requires HTTPS — you are on HTTP, so speech-to-text will be unavailable. Use the text input instead, or set up HTTPS.";
-    parent.append(element("p", "notice", `${storageNotice} Use a dedicated key with a spending limit. OpenRouter may process your question, personalization, and the names/states of supported entities. Browser speech recognition may also use your browser vendor's speech service.${secureNote}`));
+    parent.append(element("p", "notice", `${storageNotice} Use a dedicated key with a spending limit. Groq may process your question, personalization, and the names/states of supported entities. Browser speech recognition may also use your browser vendor's speech service.${secureNote}`));
   }
 
   _renderPersonalization(parent) {
@@ -2247,7 +2240,6 @@ class HomeAssistantAiAssistantEditor extends HTMLElement {
       tts_voice: this._draft.tts_voice || undefined,
       spotify_client_id: this._draft.spotify_client_id?.trim() || undefined,
       weather_location: this._draft.weather_location?.trim() || undefined,
-      web_search: this._draft.web_search === "true",
       personalization_md: createPersonalization(this._draft),
       _settings_updated_at: Date.now(),
     };
@@ -2270,6 +2262,6 @@ window.customCards = window.customCards || [];
 window.customCards.push({
   type: CARD_TAG,
   name: "Beep Boop",
-  description: "A full-screen voice assistant for Home Assistant powered by OpenRouter.",
+  description: "A full-screen voice assistant for Home Assistant powered by Groq.",
   preview: true,
 });

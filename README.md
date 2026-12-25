@@ -1,6 +1,6 @@
 # Beep Boop
 
-Beep Boop is a full-dashboard Lovelace voice assistant with a matte-black screen, soft blue eyes, clock/date header, and microphone control inspired by the supplied Alexa-replacement screenshot. Hold the card or microphone to speak, or type a question. Beep Boop sends the request to an OpenRouter model, speaks and displays the answer, and can call Home Assistant services.
+Beep Boop is a full-dashboard Lovelace voice assistant with a matte-black screen, soft blue eyes, clock/date header, and microphone control inspired by the supplied Alexa-replacement screenshot. Hold the card or microphone to speak, or type a question. Beep Boop sends the request to a Groq model, speaks and displays the answer, and can call Home Assistant services.
 
 For the best experience, add Beep Boop to a **panel** dashboard view (Settings → Dashboards → Add Dashboard → view type: Panel) so it fills the entire screen edge-to-edge. You can also enable **Full screen mode** in the setup wizard to remove the card border radius.
 
@@ -9,7 +9,7 @@ For the best experience, add Beep Boop to a **panel** dashboard view (Settings �
 1. Add this repository to HACS as a custom **Dashboard** repository.
 2. Install **Beep Boop** and reload the browser.
 3. Add a **Beep Boop** card to a dashboard tab. The first launch takes you through a three-step setup wizard if the card is not configured yet.
-4. Enter an OpenRouter API key and model ID. The default `nvidia/nemotron-3.5-super-vl:free` is the strongest free model on OpenRouter; alternatives include `google/gemma-4-31b-it:free` (faster chat) or `openrouter/free` (auto-routes to an available free model). Free model availability and limits are controlled by OpenRouter.
+4. Enter a Groq API key (free at console.groq.com) and model ID. The default `openai/gpt-oss-120b` is Groq's strongest free model; `openai/gpt-oss-20b` is the faster fallback. One Groq key powers both chat and speech-to-text. Free tier limits apply (roughly 100 requests/day).
 5. Answer the personalization questions, review the generated Markdown, and save.
 
 HACS cannot launch a frontend-card wizard during installation, so setup starts the first time the card is launched. Select **Settings** on the card any time to run the wizard again.
@@ -18,10 +18,9 @@ HACS cannot launch a frontend-card wizard during installation, so setup starts t
 
 - Press and hold the card background or microphone button to record; release to send the recognized speech.
 - Type into the question box when voice recognition is unavailable or not preferred.
-- Replies appear on screen and are spoken using ElevenLabs text-to-speech (if configured) or the browser's built-in speech synthesis.
+- Replies appear on screen and are spoken using ElevenLabs text-to-speech, Google Translate TTS accents, or the browser's built-in speech synthesis.
 - Spotify integration: enter a Spotify Client ID in the setup wizard, register the shown Redirect URI in your Spotify app settings, then connect via the music note button. Ask Beep Boop to play songs, artists, albums, or playlists, or use "skip", "pause", "resume". A now-playing card shows album art, track info, progress, and transport controls. Playback control requires Spotify Premium. You can also queue tracks and set volume by voice.
 - **Memory**: Beep Boop remembers facts you share ("my favorite band is X", "remember that I like dark humor") across sessions. Memories live in browser local storage — view and delete them in Settings → Personalization, or say "forget that" out loud.
-- **Web search**: enable it in the setup wizard to let OpenRouter's web plugin answer questions about current events and look things up.
 - **Weather**: enter your home city in the setup wizard and Beep Boop gets live weather (via Open-Meteo, no key needed) injected into every answer.
 - **Context**: the card sends recent conversation history (last 20 messages), the current date/time, now-playing track, weather, and memories to the model so answers stay coherent.
 - **HA Assist bridge**: when your Home Assistant has a conversation agent configured, Beep Boop can delegate requests to it — unlocking every integration Assist knows about (calendars, todo apps, etc.).
@@ -41,10 +40,10 @@ Get ElevenLabs keys and voice IDs from [elevenlabs.io](https://elevenlabs.io). A
 
 ## Privacy and credentials
 
-This is a browser-only HACS card; it does not include a Home Assistant backend. The OpenRouter key and generated personalization Markdown are saved in the dashboard card configuration when entered in the dashboard editor, and in browser local storage when changed through the card's **Settings** screen. Use a dedicated OpenRouter key with a spending limit. Requests send the question, personalization answers, and up to 250 supported entity IDs, names, and current states to OpenRouter. Browser speech recognition may also use your browser vendor's speech service. Do not include sensitive details in the personalization answers.
+This is a browser-only HACS card; it does not include a Home Assistant backend. The Groq key and generated personalization Markdown are saved in the dashboard card configuration when entered in the dashboard editor, and in browser local storage when changed through the card's **Settings** screen. Use a dedicated Groq key. Requests send the question, personalization answers, and up to 250 supported entity IDs, names, and current states to Groq. Browser speech recognition may also use your browser vendor's speech service. Do not include sensitive details in the personalization answers.
 
 ## Troubleshooting
 
 - If microphone access is unavailable, use the text input.
-- If OpenRouter reports an invalid model, enter another free model ID currently offered by OpenRouter.
+- If Groq reports an invalid model, enter another model ID currently offered by Groq (e.g. `openai/gpt-oss-120b` or `openai/gpt-oss-20b`).
 - If a service call fails, check that the entity and service are available in Home Assistant and that the card's user can control the entity.
