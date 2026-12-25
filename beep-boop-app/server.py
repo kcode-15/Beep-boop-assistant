@@ -12,8 +12,10 @@ import base64
 import json
 import logging
 import os
+import re
 import time
 from pathlib import Path
+from urllib.parse import quote, unquote, urlparse
 
 import aiohttp
 from aiohttp import web
@@ -361,6 +363,162 @@ async def handle_tts(request: web.Request) -> web.Response:
     return web.json_response({"audio": base64.b64encode(audio).decode("ascii")})
 
 
+# ---------------- recipe scraper ----------------
+
+RECIPE_BLOCKED_DOMAINS = (
+    "pinterest.", "facebook.", "instagram.", "tiktok.", "youtube.",
+    "youtu.be", "amazon.", "reddit.", "quora.", "yelp.", "tripadvisor.",
+    "twitter.", "x.com", "wikipedia.",
+)
+RECIPE_LD_RE = re.compile(
+    r'<script[^>]*type=["\']application/ld\+json["\'][^>]*>(.*?)</script>',
+    re.IGNORECASE | re.DOTALL,
+)
+ISO_DURATION_RE = re.compile(r"PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?", re.IGNORECASE)
+
+
+def _iso_minutes(value) -> int | None:
+    if not isinstance(value, str):
+        return None
+    m = ISO_DURATION_RE.search(value)
+    if not m or not any(m.groups()):
+        return None
+    hours, minutes, seconds = (int(g) if g else 0 for g in m.groups())
+    return hours * 60 + minutes + (1 if seconds >= 30 else 0)
+
+
+def _recipe_nodes(node):
+    """Yield dicts that look like schema.org Recipe nodes from JSON-LD."""
+    if isinstance(node, list):
+        for item in node:
+            yield from _recipe_nodes(item)
+        return
+    if not isinstance(node, dict):
+        return
+    graph = node.get("@graph")
+    if isinstance(graph, list):
+        yield from _recipe_nodes(graph)
+    node_type = node.get("@type")
+    types = node_type if isinstance(node_type, list) else [node_type]
+    if any(isinstance(t, str) and t.lower() == "recipe" for t in types):
+        yield node
+
+
+def _as_list(value):
+    if value is None:
+        return []
+    return value if isinstance(value, list) else [value]
+
+
+def _instruction_texts(value) -> list[str]:
+    texts = []
+    for item in _as_list(value):
+        if isinstance(item, str):
+            texts.append(item.strip())
+        elif isinstance(item, dict):
+            if isinstance(item.get("itemListElement"), list):  # HowToSection
+                texts.extend(_instruction_texts(item["itemListElement"]))
+            elif item.get("text"):
+                texts.append(str(item["text"]).strip())
+            elif item.get("name"):
+                texts.append(str(item["name"]).strip())
+    return [t for t in texts if t]
+
+
+def _recipe_from_html(page: str) -> dict | None:
+    for match in RECIPE_LD_RE.finditer(page):
+        try:
+            data = json.loads(match.group(1))
+        except Exception:
+            continue
+        for node in _recipe_nodes(data):
+            name = node.get("name")
+            if not name:
+                continue
+            image = node.get("image")
+            if isinstance(image, list):
+                image = image[0] if image else None
+            if isinstance(image, dict):
+                image = image.get("url")
+            author = node.get("author")
+            if isinstance(author, list):
+                author = author[0] if author else None
+            if isinstance(author, dict):
+                author = author.get("name")
+            ingredients = [
+                str(i).strip()
+                for i in _as_list(node.get("recipeIngredient"))
+                if str(i).strip()
+            ]
+            instructions = _instruction_texts(node.get("recipeInstructions"))
+            yield_count = node.get("recipeYield")
+            if isinstance(yield_count, list):
+                yield_count = yield_count[0] if yield_count else None
+            rating = node.get("aggregateRating")
+            rating_value = rating.get("ratingValue") if isinstance(rating, dict) else None
+            return {
+                "title": str(name).strip(),
+                "image": image if isinstance(image, str) else None,
+                "author": str(author).strip() if author else None,
+                "total_minutes": _iso_minutes(node.get("totalTime")),
+                "prep_minutes": _iso_minutes(node.get("prepTime")),
+                "cook_minutes": _iso_minutes(node.get("cookTime")),
+                "servings": str(yield_count).strip() if yield_count else None,
+                "ingredients": ingredients[:60],
+                "instructions": instructions[:60],
+                "rating": rating_value,
+            }
+    return None
+
+
+async def handle_recipe(request: web.Request) -> web.Response:
+    query = (request.rel_url.query.get("q") or "").strip()
+    if not query:
+        return web.json_response({"error": "q is required"}, status=400)
+    timeout = aiohttp.ClientTimeout(total=45)
+    headers = {
+        "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15",
+        "Accept-Language": "en-US,en;q=0.9",
+    }
+    try:
+        async with aiohttp.ClientSession(timeout=timeout, headers=headers) as session:
+            search = await session.get(
+                f"https://lite.duckduckgo.com/lite/?q={quote(query + ' recipe')}",
+            )
+            if not search.ok:
+                return web.json_response({"error": f"recipe search failed ({search.status})"}, status=502)
+            html = await search.text()
+            links = []
+            seen = set()
+            for raw in re.findall(r'uddg=([^&"\']+)', html):
+                url = unquote(raw)
+                host = urlparse(url).netloc.lower()
+                if any(b in host for b in RECIPE_BLOCKED_DOMAINS):
+                    continue
+                if url in seen:
+                    continue
+                seen.add(url)
+                links.append(url)
+                if len(links) >= 6:
+                    break
+            for url in links[:4]:
+                try:
+                    page_resp = await session.get(url)
+                    if not page_resp.ok:
+                        continue
+                    page_html = await page_resp.text()
+                except Exception:
+                    continue
+                recipe = _recipe_from_html(page_html)
+                if recipe:
+                    recipe["source_url"] = url
+                    return web.json_response(recipe)
+    except Exception as err:
+        _LOGGER.exception("recipe scrape failed")
+        return web.json_response({"error": str(err)}, status=502)
+    return web.json_response({"error": "No recipe found — try a different dish or simpler query."}, status=404)
+
+
 async def on_startup(app: web.Application) -> None:
     opts = await _options()
     _LOGGER.info(
@@ -384,6 +542,7 @@ def main() -> None:
     app.router.add_post("/api/chat", handle_chat)
     app.router.add_post("/api/stt", handle_stt)
     app.router.add_post("/api/tts", handle_tts)
+    app.router.add_get("/api/recipe", handle_recipe)
     web.run_app(app, host="0.0.0.0", port=PORT, print=None)
 
 

@@ -95,6 +95,10 @@ function parseAssistantResponse(content) {
     image: typeof result.image === "string" && result.image.trim() ? result.image.trim() : null,
     assist: typeof result.assist === "string" && result.assist.trim() ? result.assist.trim() : null,
     sports: typeof result.sports === "string" && result.sports.trim() ? result.sports.trim().toLowerCase() : null,
+    weather: result.weather
+      ? (typeof result.weather === "string" && result.weather.trim() ? result.weather.trim() : true)
+      : null,
+    recipe: typeof result.recipe === "string" && result.recipe.trim() ? result.recipe.trim() : null,
   };
 }
 
@@ -132,6 +136,7 @@ const state = {
   spotifyPlayer: null,
   spotifyAuthHandled: false,
   memories: loadJSON(MEMORY_STORAGE_KEY, []),
+  cards: [],
   weatherCache: null,
   mediaRecorder: null,
   mediaStream: null,
@@ -192,6 +197,8 @@ function buildShell() {
   els.settingsBtn = $("settingsBtn");
   els.messages = $("messages");
   els.confirmBar = $("confirmBar");
+  els.cardStage = $("cardStage");
+  els.cardTrack = $("cardTrack");
   els.chatView = $("chatView");
   els.musicView = $("musicView");
   els.musicBody = $("musicBody");
@@ -323,7 +330,7 @@ function addAssistantMessage(text, extra = {}) {
 }
 
 function renderMessages() {
-  els.face.classList.toggle("compact", state.messages.length > 0);
+  syncFace();
   els.messages.replaceChildren();
   for (const msg of state.messages) {
     const bubble = h("div", `msg ${msg.role}${msg.error ? " error" : ""}`, msg.text);
@@ -389,6 +396,8 @@ async function ask(question) {
     if (result.navigate) navigate(result.navigate);
     if (result.image) await showWikiImage(result.image);
     queueAssistAction(result.assist);
+    if (result.weather) await showWeatherCard(typeof result.weather === "string" ? result.weather : null);
+    if (result.recipe) await showRecipeCard(result.recipe);
     if (result.sports) await showScoreboard(result.sports);
     setStatus(state.pendingActions.length ? "Action needs confirmation" : "Ready");
   } catch (error) {
@@ -480,7 +489,7 @@ async function requestAssistant(question) {
     "When the user asks what devices/entities you can see, do NOT dump raw entity_id lists. Give a short friendly summary grouped by type or room (e.g. 'your LG TV, bedroom climate, shopping list, and a bunch of tank lights'), then offer to control or check something specific. Keep it under ~5 lines.",
     'For Home Assistant actions, return JSON with exactly this shape: {"reply":"short spoken reply","actions":[{"domain":"light","service":"turn_on","entity":"bedroom light","data":{}}]}. The "entity" field can be the exact entity_id OR the device\'s friendly name / a natural description (e.g. "bedroom light", "tank 2", "the TV") — the app resolves the closest matching entity and the user approves it before it runs, so always include your best guess. "domain" should match the entity type (light, switch, climate, media_player, etc). Common services include turn_on, turn_off, toggle, start, pause, stop, open, close, set_temperature, set_hvac_mode, volume_up, volume_down, media_play, and domain-specific ones like timer.start or vacuum.return_to_base.',
     'For answers or no action, return {"reply":"...","actions":[]}. Return JSON only.',
-    'Extra powers you can invoke by adding fields to your JSON: "navigate":"/lovelace/path" opens a dashboard page when the user asks to go somewhere; "image":"search terms" shows a Wikipedia photo in the chat (use for \'show me\', \'what does X look like\'); "assist":"question" asks Home Assistant\'s own Assist agent, which can reach calendars, todo apps, and other integrations you don\'t have direct access to — use it for requests about external services like calendar events or reminders in other apps. "sports":"nba" (or nbl, nhl, nfl, mlb, epl) shows a live scoreboard card — use it when the user asks about a game, the score, or says things like \'put on the game\'.' + (hasAssist() ? "" : " (Assist is not configured on this Home Assistant — skip the assist field.)"),
+    'Extra powers you can invoke by adding fields to your JSON: "navigate":"/lovelace/path" opens a dashboard page when the user asks to go somewhere; "image":"search terms" shows a Wikipedia photo in the chat (use for \'show me\', \'what does X look like\'); "assist":"question" asks Home Assistant\'s own Assist agent, which can reach calendars, todo apps, and other integrations you don\'t have direct access to — use it for requests about external services like calendar events or reminders in other apps. "sports":"nba" (or nbl, nhl, nfl, mlb, epl) shows a live scoreboard card — use it when the user asks about a game, the score, or says things like \'put on the game\'. "weather":true (or a place name like "weather":"Paris") opens a weather card with current conditions and a 3-day forecast — use it for weather, forecast, rain, or what-to-wear questions. "recipe":"dish or cuisine" finds a real recipe online and shows it as a card with ingredients and steps — use it whenever the user asks for a recipe, meal idea, or how to cook something.' + (hasAssist() ? "" : " (Assist is not configured on this Home Assistant — skip the assist field.)"),
     'You have a memory. When the user tells you something worth remembering long-term — their name, preferences, favorite things, facts about their life, inside jokes — add "memory":"the fact as a short standalone sentence" to your JSON. When they ask you to forget something, add "forget_memory":"the text to match". Only store things the user explicitly shares or asks you to remember — never store secrets, passwords, or things they didn\'t want kept. You can also naturally bring up memories when relevant ("you mentioned you love Bowie earlier").',
     "Do not claim an action succeeded; the user must approve every action (smart home, Spotify, Assist) before it runs. Phrase replies as requests ('want me to turn on the lights?') rather than completed actions.",
     spotifyConnected
@@ -755,6 +764,7 @@ async function showScoreboard(leagueKey) {
         ? `Final ${league.label}: ${scoreline}${detail && detail !== "Final" ? ` — ${detail}` : ""}.`
         : `${league.label}: ${sports.away.name} at ${sports.home.name}${detail ? ` — ${detail}` : ""}.`;
     addAssistantMessage(summary, { sports });
+    addCard("sports", sports);
     speak(summary);
   } catch (error) {
     addAssistantMessage(`Scoreboard: ${error.message || "couldn't reach ESPN"}`, { error: true });
@@ -784,6 +794,232 @@ async function executeAssistAction(text) {
   const reply = spoken || "Assist handled that but didn't give me anything to say.";
   addAssistantMessage(reply);
   speak(reply);
+}
+
+/* ---------------- cards ---------------- */
+
+function addCard(type, data) {
+  state.cards.push({ id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, type, data });
+  if (state.cards.length > 6) state.cards.shift();
+  renderCards();
+}
+
+function removeCard(id) {
+  state.cards = state.cards.filter((c) => c.id !== id);
+  renderCards();
+}
+
+function syncFace() {
+  els.face.classList.toggle("mini", state.messages.length > 0 || state.cards.length > 0);
+}
+
+function renderCards() {
+  const has = state.cards.length > 0;
+  els.cardStage.hidden = !has;
+  els.chatView.classList.toggle("has-cards", has);
+  syncFace();
+  els.cardTrack.replaceChildren();
+  for (const card of state.cards) {
+    const wrap = h("div", "stage-card");
+    wrap.append(buildCard(card));
+    els.cardTrack.append(wrap);
+  }
+  if (has) {
+    requestAnimationFrame(() => {
+      els.cardTrack.scrollTo({ left: els.cardTrack.scrollWidth, behavior: "smooth" });
+    });
+  }
+}
+
+function cardShell(type, title) {
+  const card = h("div", `card card-${type}`);
+  const close = h("button", "card-close", "×");
+  close.type = "button";
+  close.setAttribute("aria-label", "Dismiss card");
+  close.addEventListener("click", (event) => {
+    event.stopPropagation();
+    removeCard(card.dataset.cardId);
+  });
+  card.append(close);
+  if (title) card.append(h("div", "card-title", title));
+  return card;
+}
+
+const WMO_EMOJI = {
+  0: "☀️", 1: "🌤️", 2: "⛅", 3: "☁️",
+  45: "🌫️", 48: "🌫️",
+  51: "🌦️", 53: "🌦️", 55: "🌦️", 56: "🌧️", 57: "🌧️",
+  61: "🌧️", 63: "🌧️", 65: "🌧️", 66: "🌧️", 67: "🌧️",
+  71: "🌨️", 73: "🌨️", 75: "🌨️", 77: "🌨️",
+  80: "🌦️", 81: "🌦️", 82: "🌦️", 85: "🌨️", 86: "🌨️",
+  95: "⛈️", 96: "⛈️", 99: "⛈️",
+};
+
+function buildWeatherCard(data) {
+  const card = cardShell("weather", data.place);
+  card.dataset.cardId = data.id;
+  const top = h("div", "wc-top");
+  top.append(
+    h("span", "wc-temp", `${Math.round(data.temp)}°`),
+    h("span", "wc-cond", `${WMO_EMOJI[data.code] || "🌡️"} ${data.condition}`),
+  );
+  card.append(top);
+  card.append(h("div", "wc-sub",
+    `Feels ${Math.round(data.feels)}° · ${data.humidity}% humidity · ${Math.round(data.wind)} ${data.windUnit}`));
+  if (data.days?.length) {
+    const days = h("div", "wc-days");
+    for (const d of data.days) {
+      const row = h("div", "wc-day");
+      row.append(
+        h("span", "wc-day-name", d.name),
+        h("span", "wc-day-emoji", WMO_EMOJI[d.code] || "🌡️"),
+        h("span", "wc-day-range", `${Math.round(d.min)}° – ${Math.round(d.max)}°`),
+      );
+      days.append(row);
+    }
+    card.append(days);
+  }
+  return card;
+}
+
+function buildSportsCard(data) {
+  const card = cardShell("sports", `${data.league}${data.state === "live" ? " · LIVE" : data.state === "final" ? " · FINAL" : ""}`);
+  card.dataset.cardId = data.id;
+  for (const team of [data.away, data.home]) {
+    const row = h("div", "score-row");
+    if (team.logo) {
+      const logo = h("img", "score-logo");
+      logo.src = team.logo;
+      logo.alt = "";
+      row.append(logo);
+    }
+    row.append(h("span", "score-name", team.name), h("b", "score-value", String(team.score)));
+    card.append(row);
+  }
+  if (data.detail) card.append(h("div", "score-detail", data.detail));
+  return card;
+}
+
+function buildRecipeCard(data) {
+  const card = cardShell("recipe", data.title || "Recipe");
+  card.dataset.cardId = data.id;
+  card.classList.add("card-recipe-wide");
+  if (data.image) {
+    const img = h("img", "rc-img");
+    img.src = data.image;
+    img.alt = "";
+    img.loading = "lazy";
+    card.append(img);
+  }
+  const meta = [];
+  if (data.total_minutes) meta.push(`⏱ ${data.total_minutes >= 60 ? `${Math.floor(data.total_minutes / 60)}h ${data.total_minutes % 60}m` : `${data.total_minutes}m`}`);
+  if (data.servings) meta.push(`🍽 ${data.servings}`);
+  if (data.rating) meta.push(`★ ${data.rating}`);
+  if (data.author) meta.push(`by ${data.author}`);
+  if (meta.length) card.append(h("div", "rc-meta", meta.join(" · ")));
+  if (data.ingredients?.length) {
+    const wrap = h("div", "rc-cols");
+    const ings = h("div", "rc-ings");
+    ings.append(h("h4", "", "Ingredients"));
+    const ul = h("ul");
+    for (const ing of data.ingredients.slice(0, 30)) ul.append(h("li", "", ing));
+    ings.append(ul);
+    const steps = h("div", "rc-steps");
+    steps.append(h("h4", "", "Method"));
+    const ol = h("ol");
+    for (const step of data.instructions.slice(0, 20)) ol.append(h("li", "", step));
+    steps.append(ol);
+    wrap.append(ings, steps);
+    card.append(wrap);
+  }
+  if (data.source_url) {
+    const a = h("a", "rc-source", "View original recipe ↗");
+    a.href = data.source_url;
+    a.target = "_blank";
+    a.rel = "noopener";
+    card.append(a);
+  }
+  return card;
+}
+
+function buildCard(card) {
+  const node = { weather: buildWeatherCard, sports: buildSportsCard, recipe: buildRecipeCard }[card.type];
+  if (!node) return h("div");
+  const el = node({ ...card.data, id: card.id });
+  return el;
+}
+
+async function apiGet(path) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 60000);
+  try {
+    const response = await fetch(`api/${path}`, { signal: controller.signal });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || `Request failed (${response.status})`);
+    return data;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function showWeatherCard(location) {
+  const loc = location || state.config?.weather_location;
+  if (!loc) {
+    addAssistantMessage("I need a weather city for the card — set one in Settings → Weather city.", { error: true });
+    return;
+  }
+  try {
+    const geo = await fetch(
+      `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(loc)}&count=1&language=en&format=json`,
+    ).then((r) => r.json());
+    const place = geo.results?.[0];
+    if (!place) throw new Error(`couldn't find "${loc}"`);
+    const unitPref = state.config?.temp_unit;
+    const useFahrenheit = unitPref
+      ? unitPref === "f"
+      : (navigator.language || "en-US").toLowerCase().startsWith("en-us");
+    const windUnit = useFahrenheit ? "mph" : "km/h";
+    const wx = await fetch(
+      `https://api.open-meteo.com/v1/forecast?latitude=${place.latitude}&longitude=${place.longitude}` +
+      `&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m` +
+      `&daily=weather_code,temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=3` +
+      `&temperature_unit=${useFahrenheit ? "fahrenheit" : "celsius"}` +
+      `&wind_speed_unit=${useFahrenheit ? "mph" : "kmh"}`,
+    ).then((r) => r.json());
+    const c = wx.current;
+    const days = (wx.daily?.time || []).slice(0, 3).map((t, i) => ({
+      name: new Date(`${t}T12:00:00`).toLocaleDateString([], { weekday: "short" }),
+      code: wx.daily.weather_code[i],
+      min: wx.daily.temperature_2m_min[i],
+      max: wx.daily.temperature_2m_max[i],
+    }));
+    addCard("weather", {
+      place: place.name,
+      temp: c.temperature_2m,
+      feels: c.apparent_temperature,
+      humidity: c.relative_humidity_2m,
+      wind: c.wind_speed_10m,
+      windUnit,
+      code: c.weather_code,
+      condition: WMO_CONDITIONS[c.weather_code] || "unknown",
+      days,
+    });
+  } catch (error) {
+    addAssistantMessage(`Weather card: ${error.message || "couldn't load forecast"}`, { error: true });
+  }
+}
+
+async function showRecipeCard(query) {
+  try {
+    setStatus("Finding a recipe");
+    const recipe = await apiGet(`recipe?q=${encodeURIComponent(query)}`);
+    addCard("recipe", recipe);
+    addAssistantMessage(`Found a recipe for ${recipe.title || query} — it's on the card below.`);
+  } catch (error) {
+    addAssistantMessage(`Recipe: ${error.message || "couldn't find one"}`, { error: true });
+  } finally {
+    setStatus("Ready");
+  }
 }
 
 /* ---------------- memories ---------------- */
@@ -1627,6 +1863,7 @@ async function boot() {
   els.musicBtn.hidden = !state.config.spotify_client_id;
 
   renderMessages();
+  renderCards();
   renderConfirmBar();
   updateClock();
   setInterval(updateClock, 30000);

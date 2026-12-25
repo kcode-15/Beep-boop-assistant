@@ -55,21 +55,21 @@ body {
 }
 /* ---------- the face: two blue lines ---------- */
 .face {
-  --ew: 120px;
-  --eh: 48px;
+  --ew: 170px;
+  --eh: 72px;
   display: flex;
   justify-content: center;
   align-items: center;
-  gap: 56px;
-  padding: 30px 0 16px;
+  gap: 72px;
+  padding: 34px 0 18px;
   flex-shrink: 0;
   transition: padding .35s ease, gap .35s ease;
 }
-.face.compact {
-  --ew: 52px;
-  --eh: 20px;
-  gap: 24px;
-  padding: 8px 0 4px;
+.face.mini {
+  --ew: 96px;
+  --eh: 40px;
+  gap: 40px;
+  padding: 14px 0 6px;
 }
 .eye-wrap {
   display: block;
@@ -264,6 +264,123 @@ body {
 .confirm-bar .confirm-text { flex: 1; min-width: 200px; font-size: 14px; }
 .confirm-bar .confirm-text b { color: var(--accent); }
 .confirm-bar .confirm-actions { display: flex; gap: 8px; }
+
+/* ---------- card stage ---------- */
+.card-stage {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.card-track {
+  flex: 1;
+  display: flex;
+  gap: 18px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-snap-type: x mandatory;
+  padding: 10px 18px 16px;
+  scrollbar-width: none;
+}
+.card-track::-webkit-scrollbar { display: none; }
+.stage-card {
+  flex: 0 0 min(680px, 88%);
+  scroll-snap-align: center;
+  display: flex;
+  min-height: 0;
+}
+.stage-card .card {
+  width: 100%;
+  max-height: 100%;
+  overflow-y: auto;
+}
+.chat-view.has-cards .messages {
+  flex: 0 1 32%;
+  min-height: 80px;
+}
+.card {
+  position: relative;
+  flex: 0 0 auto;
+  width: 250px;
+  max-height: 320px;
+  overflow-y: auto;
+  scroll-snap-align: start;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 14px 14px 12px;
+  animation: msg-in .2s ease;
+}
+.card-recipe-wide { width: 340px; max-height: 380px; }
+.card-title {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--accent);
+  margin-bottom: 8px;
+  padding-right: 20px;
+}
+.card-close {
+  position: absolute;
+  top: 8px; right: 8px;
+  width: 26px; height: 26px;
+  border: 0; border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+.card-close:hover { background: var(--bg-hover); color: var(--text); }
+
+/* weather card */
+.wc-top { display: flex; align-items: baseline; gap: 14px; }
+.wc-temp { font-size: 42px; font-weight: 800; letter-spacing: -.02em; }
+.stage-card .wc-temp { font-size: 60px; }
+.stage-card .card-title { font-size: 14px; }
+.wc-cond { font-size: 13px; color: var(--muted); }
+.wc-sub { margin-top: 4px; font-size: 12px; color: var(--muted); }
+.wc-days { margin-top: 12px; border-top: 1px solid var(--border); padding-top: 8px; }
+.wc-day { display: flex; align-items: center; gap: 10px; padding: 4px 0; font-size: 13px; }
+.wc-day-name { flex: 1; color: var(--muted); }
+.wc-day-range { font-variant-numeric: tabular-nums; }
+
+/* sports card */
+.card-sports .score-row { padding: 6px 0; }
+
+/* recipe card */
+.rc-img {
+  width: 100%;
+  max-height: 160px;
+  object-fit: cover;
+  border-radius: 10px;
+  margin-bottom: 8px;
+}
+.rc-meta { font-size: 12px; color: var(--muted); margin-bottom: 8px; }
+.rc-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.rc-cols h4 {
+  margin: 0 0 6px;
+  font-size: 11px;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.rc-ings ul, .rc-steps ol {
+  margin: 0; padding-left: 18px;
+  font-size: 12.5px; line-height: 1.5;
+}
+.rc-ings li, .rc-steps li { margin-bottom: 4px; }
+.rc-source {
+  display: inline-block;
+  margin-top: 10px;
+  font-size: 12px;
+  color: var(--accent);
+  text-decoration: none;
+}
+.rc-source:hover { text-decoration: underline; }
+@media (max-width: 640px) {
+  .rc-cols { grid-template-columns: 1fr; }
+}
 
 /* ---------- composer ---------- */
 .composer {
