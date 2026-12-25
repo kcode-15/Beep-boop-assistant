@@ -51,6 +51,21 @@ _OPTIONS_CACHE = {"at": 0.0, "data": {}}
 _OPTIONS_TTL = 15.0
 
 
+def _unwrap_options(payload) -> dict:
+    """Unwrap Supervisor API/file payloads down to the options dict."""
+    if not isinstance(payload, dict):
+        return {}
+    # REST API wraps responses as {"result": "...", "data": {...}}.
+    data = payload.get("data")
+    if not isinstance(data, dict):
+        data = payload
+    # Some endpoints nest the options under an "options" key.
+    inner = data.get("options")
+    if isinstance(inner, dict):
+        return inner
+    return data
+
+
 async def _options() -> dict:
     """Read app options: Supervisor API, then /data/options.json, then env."""
     now = time.monotonic()
@@ -69,9 +84,7 @@ async def _options() -> dict:
                     headers={"Authorization": f"Bearer {token}"},
                 ) as response:
                     if response.ok:
-                        parsed = await response.json()
-                        if isinstance(parsed, dict):
-                            opts.update(parsed.get("options") or parsed)
+                        opts.update(_unwrap_options(await response.json()))
         except Exception as err:
             _LOGGER.debug("Supervisor options API failed: %s", err)
 
@@ -81,8 +94,7 @@ async def _options() -> dict:
             options_file = Path("/data/options.json")
             if options_file.exists():
                 parsed = json.loads(options_file.read_text())
-                if isinstance(parsed, dict):
-                    opts.update(parsed.get("options") or parsed)
+                opts.update(_unwrap_options(parsed))
         except Exception:
             pass
 
