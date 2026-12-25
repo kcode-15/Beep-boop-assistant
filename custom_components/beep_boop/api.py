@@ -177,7 +177,7 @@ async def websocket_chat(
     {
         vol.Required("type"): f"{DOMAIN}/stt",
         vol.Required("audio"): str,
-        vol.Optional("mime", default="audio/webm"): str,
+        vol.Optional("mime"): str,
     }
 )
 @websocket_api.async_response
@@ -196,7 +196,7 @@ async def websocket_stt(
     except Exception:
         connection.send_error(msg["id"], "invalid_audio", "Audio payload is not valid base64.")
         return
-    mime = msg["mime"]
+    mime = msg.get("mime") or "audio/webm"
     extension = (
         "m4a"
         if "mp4" in mime or "m4a" in mime
