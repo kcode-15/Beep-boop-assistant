@@ -1301,10 +1301,12 @@ class HomeAssistantAiAssistantCard extends HTMLElement {
   async _spotifyRefresh() {
     const tokens = this._spotify;
     if (!tokens?.refresh_token) return false;
+    const clientId = this._config?.spotify_client_id || "";
+    if (!clientId) return false;
     const body = new URLSearchParams({
       grant_type: "refresh_token",
       refresh_token: tokens.refresh_token,
-      client_id: this._config?.spotify_client_id || "",
+      client_id: clientId,
     });
     const response = await fetch(SPOTIFY_TOKEN_URL, {
       method: "POST",
@@ -1312,7 +1314,11 @@ class HomeAssistantAiAssistantCard extends HTMLElement {
       body,
     });
     if (!response.ok) {
-      this._saveSpotifyTokens(null);
+      let detail = "";
+      try { detail = await response.text(); } catch {}
+      if (response.status === 400 && /invalid_grant/.test(detail)) {
+        this._saveSpotifyTokens(null);
+      }
       return false;
     }
     const data = await response.json();
@@ -2408,11 +2414,35 @@ class HomeAssistantAiAssistantCard extends HTMLElement {
     }
     wrap.append(datalist);
 
+    const spotifyRow = element("div", "pref-row");
+    spotifyRow.append(element("label", "pref-label", "Spotify"));
+    const spotifyState = element(
+      "span", "",
+      this._spotify
+        ? "Connected"
+        : this._config?.spotify_client_id
+          ? "Not connected"
+          : "Client ID not set in app settings",
+    );
+    const spotifyBtn = element("button", "secondary", this._spotify ? "Disconnect" : "Connect Spotify");
+    spotifyBtn.type = "button";
+    spotifyBtn.addEventListener("click", () => {
+      if (this._spotify) {
+        this._saveSpotifyTokens(null);
+        this._status = "Spotify disconnected";
+        this.render();
+      } else {
+        void this._spotifyConnect();
+      }
+    });
+    spotifyRow.append(spotifyState, spotifyBtn);
+
     wrap.append(
       row("Voice", voiceSel),
       row("Reply language", langSel),
       row("Web search", wsSel),
       row("Weather city", cityInput),
+      spotifyRow,
     );
 
     const saveBtn = element("button", "secondary", "Save preferences");
