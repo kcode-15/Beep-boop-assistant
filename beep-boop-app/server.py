@@ -156,11 +156,11 @@ async def handle_state(request: web.Request) -> web.Response:
     return web.json_response(_public_state(await _options()))
 
 
-async def _groq_chat(session: aiohttp.ClientSession, opts: dict, messages: list, model: str):
+async def _groq_chat(session: aiohttp.ClientSession, opts: dict, messages: list, model: str, use_tools: bool = True):
     body: dict = {"model": model, "messages": messages}
     if "gpt-oss" in model:
         body["reasoning_effort"] = "low"
-        if opts.get("web_search"):
+        if use_tools and opts.get("web_search"):
             body["tools"] = [{"type": "browser_search"}]
     return await session.post(
         GROQ_CHAT_URL,
@@ -191,6 +191,12 @@ async def handle_chat(request: web.Request) -> web.Response:
             response = await _groq_chat(session, opts, messages, model)
             if not response.ok and response.status not in (401, 403) and model != FALLBACK_MODEL:
                 response = await _groq_chat(session, opts, messages, FALLBACK_MODEL)
+            if not response.ok and opts.get("web_search"):
+                # Tool calling can make gpt-oss fail outright — retry without tools.
+                await response.release()
+                retry = await _groq_chat(session, opts, messages, model, use_tools=False)
+                if retry.ok:
+                    response = retry
             if not response.ok:
                 detail = ""
                 try:
@@ -205,7 +211,20 @@ async def handle_chat(request: web.Request) -> web.Response:
         except Exception as err:
             _LOGGER.exception("chat proxy failed")
             return web.json_response({"error": str(err)}, status=502)
-    content = payload.get("choices", [{}])[0].get("message", {}).get("content")
+    message = (payload.get("choices") or [{}])[0].get("message") or {}
+    content = message.get("content")
+    if not content and message.get("tool_calls") and opts.get("web_search"):
+        # gpt-oss answered with a tool call instead of JSON content —
+        # retry once without tools so the reply protocol stays intact.
+        _LOGGER.info("groq returned tool_calls; retrying without tools")
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=120)) as retry_session:
+            try:
+                retry = await _groq_chat(retry_session, opts, messages, model, use_tools=False)
+                if retry.ok:
+                    payload = await retry.json()
+                    content = ((payload.get("choices") or [{}])[0].get("message") or {}).get("content")
+            except Exception as err:
+                _LOGGER.debug("tool-less retry failed: %s", err)
     return web.json_response({"content": content or ""})
 
 
