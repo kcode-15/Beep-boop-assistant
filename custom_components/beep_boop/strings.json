@@ -22,7 +22,6 @@
           "tts_voice": "Text-to-speech voice",
           "elevenlabs_api_key": "ElevenLabs API key (optional)",
           "elevenlabs_voice_id": "ElevenLabs voice ID (optional)",
-          "spotify_client_id": "Spotify Client ID (optional)",
           "weather_location": "Home city for weather (optional)",
           "web_search": "Web search (current events, news, live facts)",
           "assistant_name": "Assistant name",
