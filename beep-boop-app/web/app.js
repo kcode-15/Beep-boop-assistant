@@ -99,6 +99,18 @@ function parseAssistantResponse(content) {
       ? (typeof result.weather === "string" && result.weather.trim() ? result.weather.trim() : true)
       : null,
     recipe: typeof result.recipe === "string" && result.recipe.trim() ? result.recipe.trim() : null,
+    now_playing: result.now_playing === true,
+    todo: result.todo === true ? true : (typeof result.todo === "string" && result.todo.trim() ? result.todo.trim() : null),
+    energy: result.energy === true,
+    timers: result.timers === true,
+    news: result.news === true,
+    home: result.home === true,
+    distance: typeof result.distance === "string" && result.distance.trim() ? result.distance.trim() : null,
+    convert: typeof result.convert === "string" && result.convert.trim() ? result.convert.trim() : null,
+    qr: typeof result.qr === "string" && result.qr.trim() ? result.qr.trim() : null,
+    workout: typeof result.workout === "string" && result.workout.trim() ? result.workout.trim() : null,
+    fact: typeof result.fact === "string" && result.fact.trim() ? result.fact.trim() : null,
+    game: typeof result.game === "string" && result.game.trim() ? result.game.trim().toLowerCase() : null,
   };
 }
 
@@ -398,6 +410,18 @@ async function ask(question) {
     queueAssistAction(result.assist);
     if (result.weather) await showWeatherCard(typeof result.weather === "string" ? result.weather : null);
     if (result.recipe) await showRecipeCard(result.recipe);
+    if (result.now_playing) showNowPlayingCard();
+    if (result.todo) await showTodoCard(result.todo);
+    if (result.energy) showEnergyCard();
+    if (result.timers) showTimersCard();
+    if (result.news) await showNewsCard();
+    if (result.home) showHomeCard();
+    if (result.distance) await showDistanceCard(result.distance);
+    if (result.convert) await showConvertCard(result.convert);
+    if (result.qr) showQrCard(result.qr);
+    if (result.workout) await showWorkoutCard(result.workout);
+    if (result.fact) await showFactCard(result.fact);
+    if (result.game === "rps") showRpsCard();
     if (result.sports) await showScoreboard(result.sports);
     setStatus(state.pendingActions.length ? "Action needs confirmation" : "Ready");
   } catch (error) {
@@ -484,12 +508,12 @@ async function requestAssistant(question) {
     "Keep replies short and conversational since they will be spoken aloud. One or two sentences is ideal unless the user asks for detail. Be playful and varied — don't repeat the same jokes or catchphrases. Match the user's energy: if they're silly, be silly; if they ask something serious, be sharp and helpful.",
     timeContext,
     "Answer general questions, have real conversations, tell jokes, give recommendations, explain things, and help with whatever the user asks — not just Home Assistant.",
-    "Use only the supplied entity IDs for Home Assistant actions. Never invent an entity, service, or action result.",
+    "Use only real Home Assistant entities for actions — the app resolves friendly names to entity IDs. Never invent an entity, service, or action result.",
     "Sensor and other read-only entities are for answering questions (weather stations, solar output, power draw, temperatures, who's home) — you cannot control them.",
     "When the user asks what devices/entities you can see, do NOT dump raw entity_id lists. Give a short friendly summary grouped by type or room (e.g. 'your LG TV, bedroom climate, shopping list, and a bunch of tank lights'), then offer to control or check something specific. Keep it under ~5 lines.",
     'For Home Assistant actions, return JSON with exactly this shape: {"reply":"short spoken reply","actions":[{"domain":"light","service":"turn_on","entity":"bedroom light","data":{}}]}. The "entity" field can be the exact entity_id OR the device\'s friendly name / a natural description (e.g. "bedroom light", "tank 2", "the TV") — the app resolves the closest matching entity and the user approves it before it runs, so always include your best guess. "domain" should match the entity type (light, switch, climate, media_player, etc). Common services include turn_on, turn_off, toggle, start, pause, stop, open, close, set_temperature, set_hvac_mode, volume_up, volume_down, media_play, and domain-specific ones like timer.start or vacuum.return_to_base.',
     'For answers or no action, return {"reply":"...","actions":[]}. Return JSON only.',
-    'Extra powers you can invoke by adding fields to your JSON: "navigate":"/lovelace/path" opens a dashboard page when the user asks to go somewhere; "image":"search terms" shows a Wikipedia photo in the chat (use for \'show me\', \'what does X look like\'); "assist":"question" asks Home Assistant\'s own Assist agent, which can reach calendars, todo apps, and other integrations you don\'t have direct access to — use it for requests about external services like calendar events or reminders in other apps. "sports":"nba" (or nbl, nhl, nfl, mlb, epl) shows a live scoreboard card — use it when the user asks about a game, the score, or says things like \'put on the game\'. "weather":true (or a place name like "weather":"Paris") opens a weather card with current conditions and a 3-day forecast — use it for weather, forecast, rain, or what-to-wear questions. "recipe":"dish or cuisine" finds a real recipe online and shows it as a card with ingredients and steps — use it whenever the user asks for a recipe, meal idea, or how to cook something.' + (hasAssist() ? "" : " (Assist is not configured on this Home Assistant — skip the assist field.)"),
+    'Extra powers you can invoke by adding fields to your JSON: "navigate":"/lovelace/path" opens a dashboard page when the user asks to go somewhere; "image":"search terms" shows a Wikipedia photo in the chat (use for \'show me\', \'what does X look like\'); "assist":"question" asks Home Assistant\'s own Assist agent, which can reach calendars, todo apps, and other integrations you don\'t have direct access to — use it for requests about external services like calendar events or reminders in other apps. "sports":"nba" (or nbl, nhl, nfl, mlb, epl) shows a live scoreboard card — use it when the user asks about a game, the score, or says things like \'put on the game\'. "weather":true (or a place name like "weather":"Paris") opens a weather card with current conditions and a 3-day forecast — use it for weather, forecast, rain, or what-to-wear questions. "recipe":"dish or cuisine" finds a real recipe online and shows it as a card with ingredients and steps — use it whenever the user asks for a recipe, meal idea, or how to cook something. More card fields — use the right one whenever it fits: "now_playing":true shows the current Spotify track card; "todo":"shopping list" or true shows a todo/shopping list card; "energy":true shows solar/power sensor readings; "timers":true shows active timers; "news":true shows top news headlines; "home":true shows a home status overview card; "distance":"Brisbane to Sydney" shows travel distance/time; "convert":"100 USD to AUD" converts currency; "qr":"text" shows a QR code card; "workout":"exercise name" shows exercise info; "fact":"topic" shows a Wikipedia fact card; "game":"rps" plays rock-paper-scissors.' + (hasAssist() ? "" : " (Assist is not configured on this Home Assistant — skip the assist field.)"),
     'You have a memory. When the user tells you something worth remembering long-term — their name, preferences, favorite things, facts about their life, inside jokes — add "memory":"the fact as a short standalone sentence" to your JSON. When they ask you to forget something, add "forget_memory":"the text to match". Only store things the user explicitly shares or asks you to remember — never store secrets, passwords, or things they didn\'t want kept. You can also naturally bring up memories when relevant ("you mentioned you love Bowie earlier").',
     "Do not claim an action succeeded; the user must approve every action (smart home, Spotify, Assist) before it runs. Phrase replies as requests ('want me to turn on the lights?') rather than completed actions.",
     spotifyConnected
@@ -943,7 +967,23 @@ function buildRecipeCard(data) {
 }
 
 function buildCard(card) {
-  const node = { weather: buildWeatherCard, sports: buildSportsCard, recipe: buildRecipeCard }[card.type];
+  const node = {
+    weather: buildWeatherCard,
+    sports: buildSportsCard,
+    recipe: buildRecipeCard,
+    np: buildNpCard,
+    todo: buildTodoCard,
+    energy: buildEnergyCard,
+    timers: buildTimersCard,
+    news: buildNewsCard,
+    home: buildHomeCard,
+    distance: buildDistanceCard,
+    convert: buildConvertCard,
+    qr: buildQrCard,
+    workout: buildWorkoutCard,
+    fact: buildFactCard,
+    rps: buildRpsCard,
+  }[card.type];
   if (!node) return h("div");
   const el = node({ ...card.data, id: card.id });
   return el;
@@ -1020,6 +1060,459 @@ async function showRecipeCard(query) {
   } finally {
     setStatus("Ready");
   }
+}
+
+/* ---------------- rich cards ---------------- */
+
+function kvRow(label, value, sub) {
+  const row = h("div", "kv-row");
+  const left = h("div", "kv-left");
+  left.append(h("span", "kv-label", label));
+  if (sub) left.append(h("span", "kv-sub", sub));
+  row.append(left, h("span", "kv-value", value));
+  return row;
+}
+
+function buildKvCard(type, title, rows) {
+  const card = cardShell(type, title);
+  const list = h("div", "kv-list");
+  for (const r of rows.slice(0, 14)) list.append(kvRow(r.label, r.value, r.sub));
+  card.append(list);
+  return card;
+}
+
+/* now playing */
+function showNowPlayingCard() {
+  const p = state.spotifyPlayer;
+  const item = p?.item;
+  if (!item) {
+    addAssistantMessage("Nothing's playing on Spotify right now.", { error: true });
+    return;
+  }
+  addCard("np", {
+    title: item.name || "Unknown track",
+    artist: (item.artists || []).map((a) => a.name).join(", "),
+    album: item.album?.name || "",
+    image: item.album?.images?.[0]?.url || item.images?.[0]?.url || null,
+    progress: p.progress_ms || 0,
+    duration: item.duration_ms || 0,
+    playing: !!p.is_playing,
+    device: p.device?.name || "",
+  });
+}
+
+function buildNpCard(data) {
+  const card = cardShell("np", data.playing ? "♪ Now playing" : "♪ Paused");
+  card.dataset.cardId = data.id;
+  if (data.image) {
+    const img = h("img", "np-img");
+    img.src = data.image;
+    img.alt = "";
+    card.append(img);
+  }
+  card.append(h("div", "np-title", data.title || "Unknown track"));
+  card.append(h("div", "np-artist", data.artist || ""));
+  if (data.album) card.append(h("div", "np-sub", data.album));
+  if (data.duration) {
+    const pct = Math.min(100, (data.progress / data.duration) * 100);
+    const bar = h("div", "music-progress");
+    const fill = h("div", "music-progress-fill");
+    fill.style.width = `${pct}%`;
+    bar.append(fill);
+    card.append(bar, h("div", "music-times", formatMs(data.progress), formatMs(data.duration)));
+  }
+  if (data.device) card.append(h("div", "np-sub", `on ${data.device}`));
+  return card;
+}
+
+/* todo / shopping list */
+async function todoItemsFor(entityId) {
+  if (typeof state.hass?.callWS !== "function") return null;
+  try {
+    const res = await state.hass.callWS({
+      type: "call_service",
+      domain: "todo",
+      service: "get_items",
+      service_data: { entity_id: entityId },
+      return_response: true,
+    });
+    return res?.response?.items || res?.items || null;
+  } catch {
+    return null;
+  }
+}
+
+async function showTodoCard(ref) {
+  let entityId = null;
+  if (ref === true) {
+    entityId = Object.keys(state.hass?.states || {}).find((id) => id.startsWith("todo.")) || null;
+  } else {
+    entityId = resolveEntity(ref) || (state.hass?.states?.[ref] ? ref : null);
+  }
+  if (!entityId || !entityId.startsWith("todo.")) {
+    addAssistantMessage("I couldn't find a todo list matching that.", { error: true });
+    return;
+  }
+  const items = await todoItemsFor(entityId);
+  const friendly = state.hass.states[entityId]?.attributes?.friendly_name || entityId;
+  if (items) {
+    addCard("todo", {
+      title: friendly,
+      items: items.slice(0, 25).map((i) => ({
+        label: i.summary || i.name || "Item",
+        sub: [i.due ? `due ${String(i.due).slice(0, 10)}` : "", i.status === "completed" ? "done" : ""].filter(Boolean).join(" · "),
+        done: i.status === "completed",
+      })),
+    });
+  } else {
+    const count = state.hass.states[entityId]?.state || "0";
+    addCard("todo", { title: friendly, items: [], note: `${count} item(s) — open the list in Home Assistant to see details.` });
+  }
+}
+
+function buildTodoCard(data) {
+  const card = cardShell("todo", data.title || "Todo");
+  card.dataset.cardId = data.id;
+  if (!data.items?.length) {
+    card.append(h("div", "kv-sub", data.note || "List is empty."));
+    return card;
+  }
+  const list = h("div", "kv-list");
+  for (const item of data.items) {
+    const row = kvRow(item.label, item.done ? "✓" : "", item.sub);
+    if (item.done) row.classList.add("kv-done");
+    list.append(row);
+  }
+  card.append(list);
+  return card;
+}
+
+/* energy / solar sensors */
+function showEnergyCard() {
+  const RE = /solar|\bpv\b|power|energy|watt|kwh|consumption|grid|battery/i;
+  const rows = [];
+  for (const s of Object.values(state.hass?.states || {})) {
+    if (!s.entity_id.startsWith("sensor.")) continue;
+    const name = s.attributes?.friendly_name || s.entity_id;
+    const dc = s.attributes?.device_class || "";
+    if (!RE.test(s.entity_id) && !RE.test(name) && !["energy", "power"].includes(dc)) continue;
+    rows.push({
+      label: name,
+      value: `${s.state}${s.attributes?.unit_of_measurement ? ` ${s.attributes.unit_of_measurement}` : ""}`,
+    });
+    if (rows.length >= 14) break;
+  }
+  if (!rows.length) {
+    addAssistantMessage("I don't see any solar/power/energy sensors in Home Assistant.", { error: true });
+    return;
+  }
+  addCard("energy", { sensors: rows });
+}
+
+function buildEnergyCard(data) {
+  const card = cardShell("energy", "⚡ Energy & solar");
+  card.dataset.cardId = data.id;
+  const list = h("div", "kv-list");
+  for (const r of data.sensors) list.append(kvRow(r.label, r.value));
+  card.append(list);
+  return card;
+}
+
+/* timers */
+function showTimersCard() {
+  const timers = Object.values(state.hass?.states || {})
+    .filter((s) => s.entity_id.startsWith("timer."))
+    .map((s) => ({
+      label: s.attributes?.friendly_name || s.entity_id,
+      value: s.state,
+      sub: s.attributes?.duration ? `set for ${s.attributes.duration}` : "",
+    }));
+  if (!timers.length) {
+    addAssistantMessage("No timers in Home Assistant.", { error: true });
+    return;
+  }
+  addCard("timers", { timers });
+}
+
+function buildTimersCard(data) {
+  const card = cardShell("timers", "⏱ Timers");
+  card.dataset.cardId = data.id;
+  const list = h("div", "kv-list");
+  for (const t of data.timers.slice(0, 14)) {
+    const row = kvRow(t.label, t.value, t.sub);
+    if (t.value === "active") row.classList.add("kv-active");
+    list.append(row);
+  }
+  card.append(list);
+  return card;
+}
+
+/* news */
+async function fetchRssItems(url, limit = 6) {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`feed ${res.status}`);
+  const xml = await res.text();
+  const doc = new DOMParser().parseFromString(xml, "text/xml");
+  return [...doc.querySelectorAll("item")].slice(0, limit).map((item) => ({
+    title: item.querySelector("title")?.textContent?.trim() || "",
+    link: item.querySelector("link")?.textContent?.trim() || "",
+    source: item.querySelector("source")?.textContent?.trim() || "",
+  })).filter((i) => i.title);
+}
+
+async function showNewsCard() {
+  const items = [];
+  const feeds = [
+    ["https://feeds.bbci.co.uk/news/rss.xml", "BBC"],
+    ["https://www.theguardian.com/world/rss", "Guardian"],
+  ];
+  for (const [url, source] of feeds) {
+    try {
+      const got = await fetchRssItems(url, 5);
+      for (const i of got) items.push({ ...i, source: i.source || source });
+    } catch {}
+    if (items.length >= 8) break;
+  }
+  if (!items.length) {
+    addAssistantMessage("Couldn't reach the news feeds right now.", { error: true });
+    return;
+  }
+  addCard("news", { items: items.slice(0, 8) });
+}
+
+function buildNewsCard(data) {
+  const card = cardShell("news", "📰 Top stories");
+  card.dataset.cardId = data.id;
+  const list = h("div", "kv-list news-list");
+  for (const item of data.items) {
+    const a = h("a", "news-item", item.title);
+    a.href = item.link;
+    a.target = "_blank";
+    a.rel = "noopener";
+    if (item.source) a.append(h("span", "kv-sub", ` ${item.source}`));
+    list.append(a);
+  }
+  card.append(list);
+  return card;
+}
+
+/* home overview */
+function showHomeCard() {
+  const states = Object.values(state.hass?.states || {});
+  const rows = [];
+  const lightsOn = states.filter((s) => s.entity_id.startsWith("light.") && s.state === "on");
+  if (lightsOn.length) rows.push({ label: "Lights on", value: `${lightsOn.length}` });
+  for (const s of states.filter((x) => x.entity_id.startsWith("climate.")).slice(0, 4)) {
+    rows.push({
+      label: s.attributes?.friendly_name || s.entity_id,
+      value: `${s.state}${s.attributes?.current_temperature != null ? ` · ${Math.round(s.attributes.current_temperature)}°` : ""}`,
+    });
+  }
+  const unlocked = states.filter((s) => s.entity_id.startsWith("lock.") && s.state === "unlocked");
+  if (unlocked.length) rows.push({ label: "Unlocked", value: unlocked.map((s) => s.attributes?.friendly_name || s.entity_id).join(", ") });
+  const playing = states.filter((s) => s.entity_id.startsWith("media_player.") && s.state === "playing");
+  if (playing.length) rows.push({ label: "Playing", value: playing.map((s) => s.attributes?.friendly_name || s.entity_id).join(", ") });
+  const alarms = states.filter((s) => s.entity_id.startsWith("alarm_control_panel."));
+  for (const a of alarms) rows.push({ label: a.attributes?.friendly_name || a.entity_id, value: a.state });
+  if (!rows.length) {
+    addAssistantMessage("Your Home Assistant looks pretty quiet — nothing much to report.", { error: true });
+    return;
+  }
+  addCard("home", { rows });
+}
+
+function buildHomeCard(data) {
+  const card = cardShell("home", "🏠 Home status");
+  card.dataset.cardId = data.id;
+  const list = h("div", "kv-list");
+  for (const r of data.rows) list.append(kvRow(r.label, r.value, r.sub));
+  card.append(list);
+  return card;
+}
+
+/* distance / ETA */
+async function geocode(place) {
+  const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(place)}`, {
+    headers: { "Accept-Language": "en" },
+  });
+  const data = await res.json();
+  const hit = data?.[0];
+  if (!hit) throw new Error(`couldn't find "${place}"`);
+  return { name: hit.display_name.split(",").slice(0, 2).join(","), lat: +hit.lat, lon: +hit.lon };
+}
+
+async function showDistanceCard(query) {
+  const parts = query.split(/\s+(?:to|→|-)\s+|\s+in\s+/i).map((s) => s.trim()).filter(Boolean);
+  const dest = parts[parts.length - 1];
+  const origin = parts.length > 1 ? parts.slice(0, -1).join(" ") : (state.config?.weather_location || "Brisbane");
+  try {
+    const [from, to] = await Promise.all([geocode(origin), geocode(dest)]);
+    const route = await fetch(
+      `https://router.project-osrm.org/route/v1/driving/${from.lon},${from.lat};${to.lon},${to.lat}?overview=false`,
+    ).then((r) => r.json());
+    const leg = route?.routes?.[0];
+    if (!leg) throw new Error("no route found");
+    const km = leg.distance / 1000;
+    const mins = Math.round(leg.duration / 60);
+    addCard("distance", {
+      from: from.name, to: to.name,
+      distance: km >= 1 ? `${km.toFixed(1)} km` : `${Math.round(km * 1000)} m`,
+      duration: mins >= 60 ? `${Math.floor(mins / 60)}h ${mins % 60}m` : `${mins} min`,
+    });
+  } catch (error) {
+    addAssistantMessage(`Distance: ${error.message || "couldn't calculate"}`, { error: true });
+  }
+}
+
+function buildDistanceCard(data) {
+  const card = cardShell("distance", "🧭 Getting there");
+  card.dataset.cardId = data.id;
+  card.append(h("div", "dist-route", `${data.from} → ${data.to}`));
+  const grid = h("div", "dist-grid");
+  grid.append(h("div", "dist-item", h("b", "", data.distance)), h("span", "", "distance"));
+  grid.append(h("div", "dist-item", h("b", "", data.duration)), h("span", "", "by car"));
+  card.append(grid);
+  return card;
+}
+
+/* currency converter */
+async function showConvertCard(query) {
+  const m = query.match(/(-?\d+(?:\.\d+)?)\s*([A-Za-z]{3})\s*(?:to|in|→|as)\s*([A-Za-z]{3})/i);
+  if (!m) {
+    addAssistantMessage(`I couldn't parse "${query}" — try "100 USD to AUD".`, { error: true });
+    return;
+  }
+  const [, amountStr, fromRaw, toRaw] = m;
+  const amount = parseFloat(amountStr);
+  const from = fromRaw.toUpperCase();
+  const to = toRaw.toUpperCase();
+  try {
+    if (from === to) {
+      addCard("convert", { amount, from, to, result: amount, rate: 1 });
+      return;
+    }
+    const data = await fetch(`https://api.frankfurter.app/latest?from=${from}&to=${to}`).then((r) => {
+      if (!r.ok) throw new Error(`currency API ${r.status}`);
+      return r.json();
+    });
+    const rate = data.rates?.[to];
+    if (!rate) throw new Error(`no rate for ${from}→${to}`);
+    addCard("convert", { amount, from, to, result: amount * rate, rate, date: data.date });
+  } catch (error) {
+    addAssistantMessage(`Convert: ${error.message || "failed"}`, { error: true });
+  }
+}
+
+function buildConvertCard(data) {
+  const card = cardShell("convert", "💱 Currency");
+  card.dataset.cardId = data.id;
+  card.append(h("div", "conv-big", `${data.result.toFixed(2)} ${data.to}`));
+  card.append(h("div", "conv-sub", `1 ${data.from} = ${data.rate.toFixed(4)} ${data.to} · ${data.amount} ${data.from}${data.date ? ` · ${data.date}` : ""}`));
+  return card;
+}
+
+/* QR code */
+function showQrCard(text) {
+  addCard("qr", { text });
+}
+
+function buildQrCard(data) {
+  const card = cardShell("qr", "🔳 QR code");
+  card.dataset.cardId = data.id;
+  const img = h("img", "qr-img");
+  img.src = `https://api.qrserver.com/v1/create-qr-code/?size=300x300&margin=8&data=${encodeURIComponent(data.text)}`;
+  img.alt = "QR code";
+  card.append(img, h("div", "qr-text", data.text.length > 80 ? `${data.text.slice(0, 80)}…` : data.text));
+  return card;
+}
+
+/* workout */
+function stripHtml(html) {
+  const div = document.createElement("div");
+  div.innerHTML = String(html || "");
+  return div.textContent || "";
+}
+
+async function showWorkoutCard(query) {
+  try {
+    const data = await fetch(
+      `https://wger.de/api/v2/exerciseinfo/?language=2&limit=1&search=${encodeURIComponent(query)}`,
+    ).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`exercise API ${r.status}`))));
+    const ex = data?.results?.[0];
+    if (!ex) throw new Error(`no exercise found for "${query}"`);
+    addCard("workout", {
+      name: ex.name || query,
+      description: stripHtml(ex.description).slice(0, 700),
+      category: ex.category_name || "",
+      muscles: (ex.muscles || []).map((m) => m.name_en || m.name).filter(Boolean).slice(0, 6),
+    });
+  } catch (error) {
+    addAssistantMessage(`Workout: ${error.message || "couldn't load"}`, { error: true });
+  }
+}
+
+function buildWorkoutCard(data) {
+  const card = cardShell("workout", "💪 Exercise");
+  card.dataset.cardId = data.id;
+  card.append(h("div", "wo-name", data.name));
+  if (data.muscles?.length) card.append(h("div", "kv-sub", `Muscles: ${data.muscles.join(", ")}`));
+  if (data.description) card.append(h("div", "wo-desc", data.description));
+  return card;
+}
+
+/* fact */
+async function showFactCard(topic) {
+  try {
+    const data = await fetch(
+      `https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(topic)}`,
+    ).then((r) => (r.ok ? r.json() : null));
+    if (!data || data.type === "disambiguation") throw new Error("no article found");
+    addCard("fact", {
+      title: data.title || topic,
+      extract: (data.extract || "").slice(0, 500),
+      image: data.originalimage?.source || data.thumbnail?.source || null,
+    });
+  } catch {
+    addAssistantMessage(`Couldn't find a fact about "${topic}".`, { error: true });
+  }
+}
+
+function buildFactCard(data) {
+  const card = cardShell("fact", "📖 Fact");
+  card.dataset.cardId = data.id;
+  if (data.image) {
+    const img = h("img", "fact-img");
+    img.src = data.image;
+    img.alt = "";
+    img.loading = "lazy";
+    card.append(img);
+  }
+  card.append(h("div", "fact-title", data.title));
+  if (data.extract) card.append(h("div", "fact-extract", data.extract));
+  return card;
+}
+
+/* rock paper scissors */
+function showRpsCard() {
+  addCard("rps", {});
+}
+
+function buildRpsCard(data) {
+  const card = cardShell("rps", "✊ Rock Paper Scissors");
+  card.dataset.cardId = data.id;
+  card.append(h("div", "kv-sub", "Pick one — I'll pick too."));
+  const row = h("div", "rps-row");
+  for (const choice of ["rock", "paper", "scissors"]) {
+    const btn = h("button", "rps-btn", choice[0].toUpperCase() + choice.slice(1));
+    btn.type = "button";
+    btn.addEventListener("click", () => {
+      row.querySelectorAll("button").forEach((b) => { b.disabled = true; });
+      void ask(`Rock paper scissors — I pick ${choice}. What did you pick?`);
+    });
+    row.append(btn);
+  }
+  card.append(row);
+  return card;
 }
 
 /* ---------------- memories ---------------- */

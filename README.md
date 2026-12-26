@@ -16,6 +16,28 @@ Beep Boop is a full-screen voice assistant **app** for Home Assistant — like E
 - **Navigation** — "take me to the kitchen dashboard" routes the UI
 - **Notifications** — "send me a notification" (always asks first)
 
+### Cards
+
+Ask and a card pops up above the chat feed — swipe between them:
+
+| Card | Say things like | Shows |
+|---|---|---|
+| Weather | "what's the weather", "weather in Paris" | Current conditions, feels-like, 3-day forecast (Open-Meteo, °C/°F aware) |
+| Scores | "how are the Lakers doing" | Live/final scoreboard for NBA, NBL, NHL, NFL, MLB, EPL (ESPN) |
+| Recipe | "recipe for chicken parm" | Scraped recipe: photo, time, servings, rating, ingredients, steps |
+| Now Playing | "what's playing" | Spotify track art, progress bar, device |
+| Todo / Shopping | "what's on the shopping list" | Items from your HA `todo.*` lists, done state |
+| Energy / Solar | "how's the solar" | Live solar/power/energy sensor readings |
+| Timers | "what timers are running" | Active/finished `timer.*` entities |
+| News | "any news" | Top headlines from BBC + Guardian |
+| Home status | "what's happening at home" | Lights on, climate, locks, playing media, alarms |
+| Distance / ETA | "how far is Sydney" | Geocoded route distance + drive time (OSRM) |
+| Currency | "100 USD to AUD" | Live conversion (Frankfurter/ECB rates) |
+| QR code | "QR code for my wifi" | Scannable QR of any text/link |
+| Workout | "how do I do a burpee" | Exercise info from the wger database |
+| Fact | "tell me about the Great Barrier Reef" | Wikipedia summary + image |
+| Rock Paper Scissors | "let's play rock paper scissors" | Clickable buttons, plays a round |
+
 ## Install as an app (recommended)
 
 Beep Boop is a Home Assistant **app** (like ESPHome Builder) — it runs as a small container and adds itself to your sidebar automatically.
