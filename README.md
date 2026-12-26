@@ -60,5 +60,6 @@ The repo also contains a `custom_components/beep_boop` integration that provides
 
 - Groq's free tier is roughly 100 requests/day and ~200k tokens/day; each question sends several thousand tokens of context, so expect a few dozen questions per day.
 - Spotify playback control requires Spotify Premium. Create a free app at [developer.spotify.com/dashboard](https://developer.spotify.com/dashboard) and add your HA URL (e.g. `https://homeassistant.local:8123/beep-boop`) as a Redirect URI.
+- **Spotify without the app** — Beep Boop's Spotify commands need a "Connect" device to play through, but that device doesn't have to be the official Spotify app. On macOS, `brew install go-librespot` installs a lightweight (~17 MB) open-source Connect receiver; run it once, log in via the browser link it prints, and your Mac appears in Beep Boop's Music tab device picker as a speaker using your normal audio output. Other options: `spotifyd` on Linux, `Raspotify` on Raspberry Pi, or any speaker/TV with Spotify Connect built in.
 - The panel registers at `/beep-boop`. The fullscreen toggle button (or Esc) exits the takeover; it persists per browser.
 - The legacy Lovelace card (`home-assistant-ai-assistant-card.js`) remains in the repo for anyone still using the frontend-card version — it works standalone with keys entered in the card wizard.
