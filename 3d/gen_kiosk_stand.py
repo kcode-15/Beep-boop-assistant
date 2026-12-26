@@ -35,7 +35,7 @@ LEDGE_T = 8.0
 LIP_T = 6.0
 LIP_H = 10.0
 
-OUT = sys.argv[1] if len(sys.argv) > 1 else "tablet-kiosk-stand-active8pro.stl"
+OUT = sys.argv[1] if len(sys.argv) > 1 else "final.stl"
 
 th = math.radians(TILT_DEG)
 # plate up-direction u and front-face normal n (toward viewer, tilted up)
