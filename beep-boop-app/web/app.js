@@ -1790,7 +1790,9 @@ async function spotifyPlayerCall(path, options = {}) {
   try {
     return await spotifyApi(path, options);
   } catch (error) {
-    if (!/no active device/i.test(error.message)) throw error;
+    const noDevice = /no active device/i.test(error.message);
+    const restricted = /restriction violated/i.test(error.message);
+    if (!noDevice && !restricted) throw error;
     const devices = await spotifyApi("/me/player/devices");
     const list = devices?.devices || [];
     const preferred = loadJSON(SPOTIFY_DEVICE_KEY, null);
@@ -1800,6 +1802,15 @@ async function spotifyPlayerCall(path, options = {}) {
       || list[0];
     if (!device) {
       throw new Error("No Spotify device found — open the Spotify app on your computer, phone or tablet first, then try again");
+    }
+    if (restricted) {
+      // Some Connect receivers refuse direct player commands; transferring
+      // playback to them first is the documented workaround.
+      await spotifyApi("/me/player", {
+        method: "PUT",
+        body: JSON.stringify({ device_ids: [device.id] }),
+      });
+      return spotifyApi(path, options);
     }
     const sep = path.includes("?") ? "&" : "?";
     return spotifyApi(`${path}${sep}device_id=${encodeURIComponent(device.id)}`, options);
@@ -2427,7 +2438,7 @@ async function fillDevicePicker(row) {
     for (const d of list) {
       const opt = document.createElement("option");
       opt.value = d.id;
-      opt.textContent = `${d.name} — ${d.type}`;
+      opt.textContent = `${d.name} — ${d.type}${d.is_restricted ? " (restricted)" : ""}`;
       if (d.id === currentId) opt.selected = true;
       select.append(opt);
     }
