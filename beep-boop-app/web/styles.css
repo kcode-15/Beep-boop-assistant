@@ -618,6 +618,17 @@ body {
 .music-btn.play:hover { filter: brightness(1.1); }
 .music-empty { color: var(--muted); margin: 16px 0; text-align: center; }
 .music-device { color: var(--muted); font-size: 12px; }
+.music-device-row { margin: 4px 0 10px; text-align: center; }
+.music-device-select {
+  width: 100%;
+  max-width: 340px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+  color: var(--text);
+  font-size: 13px;
+}
 .music-connect { display: flex; flex-direction: column; align-items: center; gap: 14px; }
 
 /* ---------- settings view ---------- */

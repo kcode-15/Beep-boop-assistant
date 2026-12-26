@@ -9,6 +9,7 @@ const DEFAULT_MODEL = "openai/gpt-oss-120b";
 const APP_PREFS_KEY = `${CARD_TAG}.appprefs`;
 const SPOTIFY_STORAGE_KEY = `${CARD_TAG}.spotify`;
 const MEMORY_STORAGE_KEY = `${CARD_TAG}.memories`;
+const SPOTIFY_DEVICE_KEY = `${CARD_TAG}.spotifyDevice`;
 const MESSAGES_STORAGE_KEY = `${CARD_TAG}.messages`;
 const SPOTIFY_AUTH_URL = "https://accounts.spotify.com/authorize";
 const SPOTIFY_TOKEN_URL = "https://accounts.spotify.com/api/token";
@@ -1785,11 +1786,32 @@ async function spotifyApi(path, options = {}, retried = false) {
   return response.json();
 }
 
+async function spotifyPlayerCall(path, options = {}) {
+  try {
+    return await spotifyApi(path, options);
+  } catch (error) {
+    if (!/no active device/i.test(error.message)) throw error;
+    const devices = await spotifyApi("/me/player/devices");
+    const list = devices?.devices || [];
+    const preferred = loadJSON(SPOTIFY_DEVICE_KEY, null);
+    const device = list.find((d) => d.id === preferred)
+      || list.find((d) => d.is_active)
+      || list.find((d) => !d.is_restricted)
+      || list[0];
+    if (!device) {
+      throw new Error("No Spotify device found — open the Spotify app on your computer, phone or tablet first, then try again");
+    }
+    const sep = path.includes("?") ? "&" : "?";
+    return spotifyApi(`${path}${sep}device_id=${encodeURIComponent(device.id)}`, options);
+  }
+}
+
 async function spotifyPoll() {
   if (!state.spotify || state.view === "settings") return;
   try {
     const data = await spotifyApi("/me/player/currently-playing");
     state.spotifyPlayer = data ? { ...data, _pollAt: Date.now() } : null;
+    if (data?.device?.id) saveJSON(SPOTIFY_DEVICE_KEY, data.device.id);
     if (state.view === "music") renderMusic();
   } catch {
     // keep last known state; auth errors surface on next action
@@ -1799,9 +1821,9 @@ async function spotifyPoll() {
 async function spotifyControl(action) {
   try {
     if (action === "pause" || action === "resume") {
-      await spotifyApi(`/me/player/${action}`, { method: "PUT" });
+      await spotifyPlayerCall(`/me/player/${action}`, { method: "PUT" });
     } else if (action === "next" || action === "previous") {
-      await spotifyApi(`/me/player/${action}`, { method: "POST" });
+      await spotifyPlayerCall(`/me/player/${action}`, { method: "POST" });
     }
     await spotifyPoll();
   } catch (error) {
@@ -1824,7 +1846,7 @@ async function spotifyPlay(query, mediaType = "track") {
   const body = types === "track"
     ? { uris: [result.uri] }
     : { context_uri: result.uri };
-  await spotifyApi("/me/player/play", { method: "PUT", body: JSON.stringify(body) });
+  await spotifyPlayerCall("/me/player/play", { method: "PUT", body: JSON.stringify(body) });
   if (state.view !== "music") showView("music");
   await spotifyPoll();
   return result;
@@ -1861,14 +1883,14 @@ async function executeSpotifyAction(spotify) {
       if (!spotify.query) return;
       const found = await spotifySearch(spotify.query, "track");
       if (!found) throw new Error(`Couldn't find "${spotify.query}" on Spotify`);
-      await spotifyApi(`/me/player/queue?uri=${encodeURIComponent(found.uri)}`, { method: "POST" });
+      await spotifyPlayerCall(`/me/player/queue?uri=${encodeURIComponent(found.uri)}`, { method: "POST" });
       addAssistantMessage(`♪ Queued up ${found.name} — it's in line behind whatever's playing.`);
       break;
     }
     case "volume": {
       const level = Math.max(0, Math.min(100, Math.round(Number(spotify.data?.level ?? spotify.level))));
       if (Number.isNaN(level)) return;
-      await spotifyApi(`/me/player/volume?volume_percent=${level}`, { method: "PUT" });
+      await spotifyPlayerCall(`/me/player/volume?volume_percent=${level}`, { method: "PUT" });
       addAssistantMessage(`♪ Volume set to ${level}%.`);
       break;
     }
@@ -2339,6 +2361,9 @@ function renderMusic() {
   }
   const player = state.spotifyPlayer;
   const item = player?.item;
+  const deviceRow = h("div", "music-device-row");
+  els.musicBody.append(deviceRow);
+  void fillDevicePicker(deviceRow);
   if (!item) {
     els.musicBody.append(h("p", "music-empty", state.status === "Ready" ? "Nothing playing — tell me a song!" : state.status));
     return;
@@ -2381,6 +2406,50 @@ function renderMusic() {
 
   const device = player.device;
   if (device?.name) els.musicBody.append(h("p", "music-device", `Playing on ${device.name}`));
+}
+
+async function fillDevicePicker(row) {
+  try {
+    if (!state.spotifyDevices || Date.now() - state.spotifyDevices.at > 30000) {
+      const data = await spotifyApi("/me/player/devices");
+      state.spotifyDevices = { at: Date.now(), list: data?.devices || [] };
+    }
+    const list = state.spotifyDevices.list;
+    if (!list.length) {
+      row.append(h("p", "music-device", "No Spotify devices — open the Spotify app on your computer or tablet first"));
+      return;
+    }
+    const select = document.createElement("select");
+    select.className = "music-device-select";
+    select.setAttribute("aria-label", "Playback device");
+    const preferred = loadJSON(SPOTIFY_DEVICE_KEY, null);
+    const currentId = state.spotifyPlayer?.device?.id || preferred;
+    for (const d of list) {
+      const opt = document.createElement("option");
+      opt.value = d.id;
+      opt.textContent = `${d.name} — ${d.type}`;
+      if (d.id === currentId) opt.selected = true;
+      select.append(opt);
+    }
+    select.addEventListener("change", () => void spotifyTransfer(select.value));
+    row.append(select);
+  } catch {
+    // picker is best-effort; player controls still work without it
+  }
+}
+
+async function spotifyTransfer(deviceId) {
+  try {
+    saveJSON(SPOTIFY_DEVICE_KEY, deviceId);
+    await spotifyApi("/me/player", {
+      method: "PUT",
+      body: JSON.stringify({ device_ids: [deviceId], play: !!state.spotifyPlayer?.is_playing }),
+    });
+    await spotifyPoll();
+    if (state.view === "music") renderMusic();
+  } catch (error) {
+    addAssistantMessage(error.message, { error: true });
+  }
 }
 
 /* ---------------- prefs merge / boot ---------------- */
