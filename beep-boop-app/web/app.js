@@ -112,6 +112,7 @@ function parseAssistantResponse(content) {
     workout: typeof result.workout === "string" && result.workout.trim() ? result.workout.trim() : null,
     fact: typeof result.fact === "string" && result.fact.trim() ? result.fact.trim() : null,
     game: typeof result.game === "string" && result.game.trim() ? result.game.trim().toLowerCase() : null,
+    play: typeof result.play === "string" && result.play.trim() ? result.play.trim() : null,
   };
 }
 
@@ -434,6 +435,7 @@ async function ask(question) {
     if (result.workout) await showWorkoutCard(result.workout);
     if (result.fact) await showFactCard(result.fact);
     if (result.game === "rps") showRpsCard();
+    if (result.play) await showPlayCard(result.play);
     if (result.sports) await showScoreboard(result.sports);
     setStatus(state.pendingActions.length ? "Action needs confirmation" : "Ready");
   } catch (error) {
@@ -525,7 +527,7 @@ async function requestAssistant(question) {
     "When the user asks what devices/entities you can see, do NOT dump raw entity_id lists. Give a short friendly summary grouped by type or room (e.g. 'your LG TV, bedroom climate, shopping list, and a bunch of tank lights'), then offer to control or check something specific. Keep it under ~5 lines.",
     'For Home Assistant actions, return JSON with exactly this shape: {"reply":"short spoken reply","actions":[{"domain":"light","service":"turn_on","entity":"bedroom light","data":{}}]}. The "entity" field can be the exact entity_id OR the device\'s friendly name / a natural description (e.g. "bedroom light", "tank 2", "the TV") — the app resolves the closest matching entity and the user approves it before it runs, so always include your best guess. "domain" should match the entity type (light, switch, climate, media_player, etc). Common services include turn_on, turn_off, toggle, start, pause, stop, open, close, set_temperature, set_hvac_mode, volume_up, volume_down, media_play, and domain-specific ones like timer.start or vacuum.return_to_base.',
     'For answers or no action, return {"reply":"...","actions":[]}. Return JSON only.',
-    'Extra powers you can invoke by adding fields to your JSON: "navigate":"/lovelace/path" opens a dashboard page when the user asks to go somewhere; "image":"search terms" shows a Wikipedia photo in the chat (use for \'show me\', \'what does X look like\'); "assist":"question" asks Home Assistant\'s own Assist agent, which can reach calendars, todo apps, and other integrations you don\'t have direct access to — use it for requests about external services like calendar events or reminders in other apps. "sports":"nba" (or nbl, nhl, nfl, mlb, epl) shows a live scoreboard card — use it when the user asks about a game, the score, or says things like \'put on the game\'. "weather":true (or a place name like "weather":"Paris") opens a weather card with current conditions and a 3-day forecast — use it for weather, forecast, rain, or what-to-wear questions. "recipe":"dish or cuisine" finds a real recipe online and shows it as a card with ingredients and steps — use it whenever the user asks for a recipe, meal idea, or how to cook something. More card fields — use the right one whenever it fits: "now_playing":true shows the current Spotify track card; "todo":"shopping list" or true shows a todo/shopping list card; "energy":true shows solar/power sensor readings; "timers":true shows active timers; "news":true shows top news headlines; "home":true shows a home status overview card; "distance":"Brisbane to Sydney" shows travel distance/time; "convert":"100 USD to AUD" converts currency; "qr":"text" shows a QR code card; "workout":"exercise name" shows exercise info; "fact":"topic" shows a Wikipedia fact card; "game":"rps" plays rock-paper-scissors.' + (hasAssist() ? "" : " (Assist is not configured on this Home Assistant — skip the assist field.)"),
+    'Extra powers you can invoke by adding fields to your JSON: "navigate":"/lovelace/path" opens a dashboard page when the user asks to go somewhere; "image":"search terms" shows a Wikipedia photo in the chat (use for \'show me\', \'what does X look like\'); "assist":"question" asks Home Assistant\'s own Assist agent, which can reach calendars, todo apps, and other integrations you don\'t have direct access to — use it for requests about external services like calendar events or reminders in other apps. "sports":"nba" (or nbl, nhl, nfl, mlb, epl) shows a live scoreboard card — use it when the user asks about a game, the score, or says things like \'put on the game\'. "weather":true (or a place name like "weather":"Paris") opens a weather card with current conditions and a 3-day forecast — use it for weather, forecast, rain, or what-to-wear questions. "recipe":"dish or cuisine" finds a real recipe online and shows it as a card with ingredients and steps — use it whenever the user asks for a recipe, meal idea, or how to cook something. More card fields — use the right one whenever it fits: "now_playing":true shows the current Spotify track card; "todo":"shopping list" or true shows a todo/shopping list card; "energy":true shows solar/power sensor readings; "timers":true shows active timers; "news":true shows top news headlines; "home":true shows a home status overview card; "distance":"Brisbane to Sydney" shows travel distance/time; "convert":"100 USD to AUD" converts currency; "qr":"text" shows a QR code card; "workout":"exercise name" shows exercise info; "fact":"topic" shows a Wikipedia fact card; "game":"rps" plays rock-paper-scissors. "play":"song, artist or band" finds a YouTube video and shows a playable card with sound — use it whenever the user asks to play, hear or put on music, a song, artist or band, unless they specifically ask for Spotify.' + (hasAssist() ? "" : " (Assist is not configured on this Home Assistant — skip the assist field.)"),
     'CRITICAL: You must ALWAYS respond with the JSON object — never plain text, never markdown. When the user asks for weather, scores, a recipe, news, a todo list, currency conversion, a QR code, an exercise, a fact, a game, or anything matching a card field above, you MUST include that field in the JSON. Saying "here is the card" without the field does NOTHING — the field is what opens the card. Put any spoken summary in "reply" and add the matching field alongside it.',
     'You have a memory. When the user tells you something worth remembering long-term — their name, preferences, favorite things, facts about their life, inside jokes — add "memory":"the fact as a short standalone sentence" to your JSON. When they ask you to forget something, add "forget_memory":"the text to match". Only store things the user explicitly shares or asks you to remember — never store secrets, passwords, or things they didn\'t want kept. You can also naturally bring up memories when relevant ("you mentioned you love Bowie earlier").',
     'Weather: you have live weather data in context, and the weather card shows current conditions plus a 3-day forecast. ANY weather-related question — temperature, rain, storms, what to wear, jackets, umbrellas, UV, "is it warm enough", forecasts — however the user phrases it, MUST include "weather":true (or "weather":"Place Name" for another location). The card displays the numbers; keep "reply" to a short comment like "bit of drizzle out there" rather than reciting all the stats.',
@@ -980,6 +982,27 @@ function buildRecipeCard(data) {
   return card;
 }
 
+function buildPlayCard(data) {
+  const card = cardShell("play", data.title || "Now playing");
+  card.dataset.cardId = data.id;
+  card.classList.add("card-play");
+  if (data.author) card.append(h("div", "play-author", data.author));
+  if (data.videoId) {
+    const frame = document.createElement("iframe");
+    frame.className = "play-frame";
+    frame.src = `https://www.youtube.com/embed/${data.videoId}?autoplay=1&rel=0`;
+    frame.setAttribute("allow", "autoplay; encrypted-media; picture-in-picture");
+    frame.setAttribute("allowfullscreen", "");
+    card.append(frame);
+    const a = h("a", "rc-source", "Open in YouTube ↗");
+    a.href = `https://www.youtube.com/watch?v=${data.videoId}`;
+    a.target = "_blank";
+    a.rel = "noopener";
+    card.append(a);
+  }
+  return card;
+}
+
 function buildCard(card) {
   const node = {
     weather: buildWeatherCard,
@@ -997,10 +1020,28 @@ function buildCard(card) {
     workout: buildWorkoutCard,
     fact: buildFactCard,
     rps: buildRpsCard,
+    play: buildPlayCard,
   }[card.type];
   if (!node) return h("div");
   const el = node({ ...card.data, id: card.id });
   return el;
+}
+
+async function showPlayCard(query) {
+  try {
+    setStatus("Finding music");
+    const video = await apiGet(`youtube/search?q=${encodeURIComponent(query)}`);
+    addCard("play", {
+      query,
+      videoId: video.videoId,
+      title: video.title || query,
+      author: video.author || "",
+      duration: video.duration || 0,
+    });
+    addAssistantMessage(`♪ Found "${video.title}" — hit play on the card.`);
+  } catch (error) {
+    addAssistantMessage(error.message || "Couldn't find that song.", { error: true });
+  }
 }
 
 async function apiGet(path) {
@@ -1127,6 +1168,7 @@ function inferCardFromQuestion(question) {
     [/\b(home status|what'?s on at home|what'?s happening (at home|around)|home overview|which rooms?)\b/, () => ({ home: true })],
     [/\b(weather|forecast|temperature|rain|raining|drizzle|storm|stormy|sunny|cloudy|overcast|humid|humidity|degrees?|celsius|fahrenheit|jacket|jumper|umbrella|warm|cold|hot|freeze|frozen|frost|uv|sunburn|shade|picnic|bbq|barbecue|breeze|melt|boil|swelter|chill|chilly|what'?s it like outside)\b/, () => ({ weather: true })],
     [/\b(tell me about|fact about|who (is|was|are|were)|what (is|was|are) the|define|meaning of|who wrote)\b/, () => ({ fact: arg })],
+    [/(?<!\w)(play|put on|listen to|queue up|hear)\s+(.+)/, () => ({ play: arg })],
   ];
   for (const [pattern, build] of rules) {
     if (pattern.test(q)) return build();
@@ -1136,7 +1178,7 @@ function inferCardFromQuestion(question) {
 
 const CARD_RESULT_KEYS = [
   "weather", "recipe", "now_playing", "todo", "energy", "timers", "news",
-  "home", "distance", "convert", "qr", "workout", "fact", "game", "sports",
+  "home", "distance", "convert", "qr", "workout", "fact", "game", "sports", "play",
 ];
 
 function hasAnyCard(result) {

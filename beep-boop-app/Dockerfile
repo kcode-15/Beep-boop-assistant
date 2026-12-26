@@ -5,7 +5,7 @@ WORKDIR /app
 COPY server.py ./
 COPY web/ ./web/
 
-RUN pip install --no-cache-dir aiohttp
+RUN pip install --no-cache-dir aiohttp yt-dlp
 
 EXPOSE 8099
 

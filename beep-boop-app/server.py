@@ -519,6 +519,45 @@ async def handle_recipe(request: web.Request) -> web.Response:
     return web.json_response({"error": "No recipe found — try a different dish or simpler query."}, status=404)
 
 
+def _youtube_search_sync(query: str) -> dict | None:
+    import yt_dlp
+
+    ydl_opts = {
+        "quiet": True,
+        "no_warnings": True,
+        "skip_download": True,
+        "extract_flat": "in_playlist",
+        "socket_timeout": 15,
+    }
+    with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+        info = ydl.extract_info(f"ytsearch3:{query}", download=False)
+    for entry in info.get("entries") or []:
+        if entry and entry.get("id"):
+            return {
+                "videoId": entry["id"],
+                "title": entry.get("title") or query,
+                "author": entry.get("uploader") or "",
+                "duration": entry.get("duration") or 0,
+            }
+    return None
+
+
+async def handle_youtube_search(request: web.Request) -> web.Response:
+    query = (request.rel_url.query.get("q") or "").strip()
+    if not query:
+        return web.json_response({"error": "q is required"}, status=400)
+    try:
+        result = await asyncio.wait_for(
+            asyncio.to_thread(_youtube_search_sync, query), timeout=30
+        )
+    except Exception as err:
+        _LOGGER.warning("youtube search failed for %r: %s", query, err)
+        return web.json_response({"error": f"music search failed: {err}"}, status=502)
+    if not result:
+        return web.json_response({"error": "No video found — try a different search"}, status=404)
+    return web.json_response(result)
+
+
 async def on_startup(app: web.Application) -> None:
     opts = await _options()
     _LOGGER.info(
@@ -543,6 +582,7 @@ def main() -> None:
     app.router.add_post("/api/stt", handle_stt)
     app.router.add_post("/api/tts", handle_tts)
     app.router.add_get("/api/recipe", handle_recipe)
+    app.router.add_get("/api/youtube/search", handle_youtube_search)
     web.run_app(app, host="0.0.0.0", port=PORT, print=None)
 
 
