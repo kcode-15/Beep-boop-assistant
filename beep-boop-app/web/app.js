@@ -398,6 +398,17 @@ async function ask(question) {
   renderMessages();
   try {
     const result = await requestAssistant(question);
+    if (
+      !hasAnyCard(result) &&
+      !(result.actions || []).length &&
+      !result.spotify &&
+      !result.assist &&
+      !result.navigate &&
+      !result.image
+    ) {
+      const inferred = inferCardFromQuestion(question);
+      if (inferred) Object.assign(result, inferred);
+    }
     const reply = result.reply || "I couldn't form a response.";
     addAssistantMessage(reply);
     if (reply) speak(reply);
@@ -514,6 +525,7 @@ async function requestAssistant(question) {
     'For Home Assistant actions, return JSON with exactly this shape: {"reply":"short spoken reply","actions":[{"domain":"light","service":"turn_on","entity":"bedroom light","data":{}}]}. The "entity" field can be the exact entity_id OR the device\'s friendly name / a natural description (e.g. "bedroom light", "tank 2", "the TV") — the app resolves the closest matching entity and the user approves it before it runs, so always include your best guess. "domain" should match the entity type (light, switch, climate, media_player, etc). Common services include turn_on, turn_off, toggle, start, pause, stop, open, close, set_temperature, set_hvac_mode, volume_up, volume_down, media_play, and domain-specific ones like timer.start or vacuum.return_to_base.',
     'For answers or no action, return {"reply":"...","actions":[]}. Return JSON only.',
     'Extra powers you can invoke by adding fields to your JSON: "navigate":"/lovelace/path" opens a dashboard page when the user asks to go somewhere; "image":"search terms" shows a Wikipedia photo in the chat (use for \'show me\', \'what does X look like\'); "assist":"question" asks Home Assistant\'s own Assist agent, which can reach calendars, todo apps, and other integrations you don\'t have direct access to — use it for requests about external services like calendar events or reminders in other apps. "sports":"nba" (or nbl, nhl, nfl, mlb, epl) shows a live scoreboard card — use it when the user asks about a game, the score, or says things like \'put on the game\'. "weather":true (or a place name like "weather":"Paris") opens a weather card with current conditions and a 3-day forecast — use it for weather, forecast, rain, or what-to-wear questions. "recipe":"dish or cuisine" finds a real recipe online and shows it as a card with ingredients and steps — use it whenever the user asks for a recipe, meal idea, or how to cook something. More card fields — use the right one whenever it fits: "now_playing":true shows the current Spotify track card; "todo":"shopping list" or true shows a todo/shopping list card; "energy":true shows solar/power sensor readings; "timers":true shows active timers; "news":true shows top news headlines; "home":true shows a home status overview card; "distance":"Brisbane to Sydney" shows travel distance/time; "convert":"100 USD to AUD" converts currency; "qr":"text" shows a QR code card; "workout":"exercise name" shows exercise info; "fact":"topic" shows a Wikipedia fact card; "game":"rps" plays rock-paper-scissors.' + (hasAssist() ? "" : " (Assist is not configured on this Home Assistant — skip the assist field.)"),
+    'CRITICAL: You must ALWAYS respond with the JSON object — never plain text, never markdown. When the user asks for weather, scores, a recipe, news, a todo list, currency conversion, a QR code, an exercise, a fact, a game, or anything matching a card field above, you MUST include that field in the JSON. Saying "here is the card" without the field does NOTHING — the field is what opens the card. Put any spoken summary in "reply" and add the matching field alongside it.',
     'You have a memory. When the user tells you something worth remembering long-term — their name, preferences, favorite things, facts about their life, inside jokes — add "memory":"the fact as a short standalone sentence" to your JSON. When they ask you to forget something, add "forget_memory":"the text to match". Only store things the user explicitly shares or asks you to remember — never store secrets, passwords, or things they didn\'t want kept. You can also naturally bring up memories when relevant ("you mentioned you love Bowie earlier").',
     "Do not claim an action succeeded; the user must approve every action (smart home, Spotify, Assist) before it runs. Phrase replies as requests ('want me to turn on the lights?') rather than completed actions.",
     spotifyConnected
@@ -1063,6 +1075,72 @@ async function showRecipeCard(query) {
 }
 
 /* ---------------- rich cards ---------------- */
+
+const CARD_STOPWORDS = new Set((
+  "a an the and or but if then else when while for to of in on at by with from as is are was were be been being " +
+  "do does did done have has had having i me my we our you your he she it its they them their this that these those " +
+  "what whats what's who whom whose which why how can could should would will shall may might must please pls plz " +
+  "tell show give get let let's make made want need like know think say said tell me about find search look lookup " +
+  "now currently right quick just some any more most much many lot lots ok okay yeah yes no not nope sure thing " +
+  "open card cards display view check see watch put play playing ran run running get go going back again one two"
+).split(/\s+/));
+
+function cleanCardQuery(question) {
+  const cleaned = question
+    .replace(/[?!.,]+/g, " ")
+    .split(/\s+/)
+    .filter((w) => w && !CARD_STOPWORDS.has(w.toLowerCase().replace(/[^a-z']/g, "")))
+    .join(" ")
+    .trim();
+  return cleaned || question.trim();
+}
+
+function detectLeague(q) {
+  if (/\bnbl\b/.test(q)) return "nbl";
+  if (/\bnba\b|basketball/.test(q)) return "nba";
+  if (/\bnhl\b|hockey/.test(q)) return "nhl";
+  if (/\bnfl\b|football/.test(q)) return "nfl";
+  if (/\bmlb\b|baseball/.test(q)) return "mlb";
+  if (/\bepl\b|premier league|soccer|football match/.test(q)) return "epl";
+  return "nba";
+}
+
+function inferCardFromQuestion(question) {
+  const q = question.toLowerCase();
+  const arg = cleanCardQuery(question);
+  const rules = [
+    [/\b(rock[\s-]?paper[\s-]?scissors|rps)\b/, () => ({ game: "rps" })],
+    [/\b(nba|nbl|nhl|nfl|mlb|epl|premier league|basketball|football|baseball|hockey|soccer)\b/, () => ({ sports: detectLeague(q) })],
+    [/\b(the |live |latest |current )?scores?\b|\bhow (are|did|is)\b.*\b(doing|play|playing|win|lose|score)\b/, () => ({ sports: detectLeague(q) })],
+    [/\b\d+(?:\.\d+)?\s*[a-z]{3}\s*(to|into|in|as)\s*[a-z]{3}\b/, () => ({ convert: question })],
+    [/\bqr[\s-]?code\b/, () => ({ qr: arg })],
+    [/\b(recipe|recipes|cook|cooking|dinner|lunch|breakfast|meal|bake|baking|what should i (eat|make|cook)|how (do|to) (i )?(make|cook))\b/, () => ({ recipe: arg })],
+    [/\b(how far|how long|distance|drive|driving|travel|get to|trip to)\b/, () => ({ distance: arg })],
+    [/\b(workout|exercise|work out|gym|muscle|how (do|to) (i )?(do|perform) a)\b/, () => ({ workout: arg })],
+    [/\b(news|headlines?|current events|what'?s happening in the world)\b/, () => ({ news: true })],
+    [/\b(now playing|what'?s playing|current (song|track|music)|what (song|track) (is|am))\b/, () => ({ now_playing: true })],
+    [/\b(shopping|grocery|todo|to-?do)\s*list\b|\bwhat'?s on (the|my|our) (list|shopping)\b|\bmy (shopping|todo|grocery)\b/, () => ({ todo: /(shopping|grocery)/.test(q) ? "shopping list" : true })],
+    [/\b(solar|energy|power (usage|consumption|draw|usage)|battery (level|percentage|life)|how much (power|energy))\b/, () => ({ energy: true })],
+    [/\b(timer|countdown|stopwatch)\b/, () => ({ timers: true })],
+    [/\b(home status|what'?s on at home|what'?s happening (at home|around)|home overview|which rooms?)\b/, () => ({ home: true })],
+    [/\b(weather|forecast|temperature outside|rain|raining|drizzle|storm|sunny|cloudy|humid|degrees? (outside|today|tonight)|what'?s it like outside|what'?s the weather)\b/, () => ({ weather: true })],
+    [/\b(tell me about|fact about|who (is|was|are|were)|what (is|was|are) the|define|meaning of|who wrote)\b/, () => ({ fact: arg })],
+  ];
+  for (const [pattern, build] of rules) {
+    if (pattern.test(q)) return build();
+  }
+  return null;
+}
+
+const CARD_RESULT_KEYS = [
+  "weather", "recipe", "now_playing", "todo", "energy", "timers", "news",
+  "home", "distance", "convert", "qr", "workout", "fact", "game", "sports",
+];
+
+function hasAnyCard(result) {
+  return CARD_RESULT_KEYS.some((k) => result[k]);
+}
+
 
 function kvRow(label, value, sub) {
   const row = h("div", "kv-row");
