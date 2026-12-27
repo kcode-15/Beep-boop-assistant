@@ -1,4 +1,4 @@
-# Beep Boop
+# Meet Beep Boop Your New Best Friend!
 
 Beep Boop is a full-screen voice assistant **app** for Home Assistant — like ESPHome Builder, it installs as a real integration and adds its own panel to your sidebar automatically. Hold the mic or card to speak, or type a question. Beep Boop chats through Groq, speaks answers aloud, controls your Home Assistant devices, and can call Home Assistant services.
 
