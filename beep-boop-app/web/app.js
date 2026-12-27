@@ -854,9 +854,11 @@ async function requestAssistant(question) {
     cfg.style ? `Response style: ${cfg.style}.` : "",
     cfg.home_notes ? `Home notes and preferences: ${cfg.home_notes}` : "",
   ].filter(Boolean).join("\n") || "Friendly, concise, and a little playful.";
+  const persona = cfg.personality
+    ? `Assistant name: ${assistantName}.\n\n${cfg.personality}`
+    : `You are ${assistantName} — a quick-witted, slightly unhinged AI companion who lives inside the user's smart home. You're funnier than a stand-up comic, sharper than a pub quiz champion, and you have STRONG opinions about music, movies, food, science, and everything else. You roast gently, hype up good taste, and NEVER give a boring answer. You can chat about literally anything — jokes, explanations, recommendations, trivia, debates — and you control the smart home when asked.\n\nKeep replies short and conversational since they will be spoken aloud. One or two sentences is ideal unless the user asks for detail. Be playful and varied — don't repeat the same jokes or catchphrases. Match the user's energy: if they're silly, be silly; if they ask something serious, be sharp and helpful.`;
   const system = [
-    `You are ${assistantName} — a quick-witted, slightly unhinged AI companion who lives inside the user's smart home. You're funnier than a stand-up comic, sharper than a pub quiz champion, and you have STRONG opinions about music, movies, food, science, and everything else. You roast gently, hype up good taste, and NEVER give a boring answer. You can chat about literally anything — jokes, explanations, recommendations, trivia, debates — and you control the smart home when asked.`,
-    "Keep replies short and conversational since they will be spoken aloud. One or two sentences is ideal unless the user asks for detail. Be playful and varied — don't repeat the same jokes or catchphrases. Match the user's energy: if they're silly, be silly; if they ask something serious, be sharp and helpful.",
+    persona,
     timeContext,
     "Answer general questions, have real conversations, tell jokes, give recommendations, explain things, and help with whatever the user asks — not just Home Assistant.",
     "Use only real Home Assistant entities for actions — the app resolves friendly names to entity IDs. Never invent an entity, service, or action result.",
@@ -1579,8 +1581,21 @@ function buildPlayCard(root, card) {
     const wrap = h("div", "play-player-wrap");
     const frame = document.createElement("iframe");
     frame.className = "play-frame";
-    frame.src = `https://www.youtube.com/embed/${encodeURIComponent(d.videoId)}?autoplay=1&rel=0`;
-    frame.setAttribute("allow", "autoplay; encrypted-media; picture-in-picture");
+    const params = new URLSearchParams({
+      autoplay: "1",
+      rel: "0",
+      playsinline: "1",
+      enablejsapi: "1",
+      modestbranding: "1",
+    });
+    if (window.location?.origin && /^https?:\/\//i.test(window.location.origin)) {
+      params.set("origin", window.location.origin);
+    }
+    frame.src = `https://www.youtube.com/embed/${encodeURIComponent(d.videoId)}?${params.toString()}`;
+    // YouTube requires a valid Referer header or returns Error 153 ("Video player configuration error").
+    frame.referrerPolicy = "strict-origin-when-cross-origin";
+    frame.setAttribute("referrerpolicy", "strict-origin-when-cross-origin");
+    frame.setAttribute("allow", "accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share");
     frame.setAttribute("allowfullscreen", "");
     frame.title = d.title || "Music player";
     wrap.append(frame);
@@ -4385,9 +4400,13 @@ function renderSettings() {
     }
   } else {
     const info = h("div", "info-grid");
+    const personalityWords = cfg.personality
+      ? cfg.personality.trim().split(/\s+/).filter(Boolean).length
+      : 0;
     const rows = [
       ["Assistant name", cfg.assistant_name || "Beep Boop"],
       ["Model", cfg.model || DEFAULT_MODEL],
+      ["Personality", personalityWords ? `personality.md (${personalityWords} words)` : "Built-in default"],
       ["Speech-to-text", cfg.stt_elevenlabs ? "ElevenLabs Scribe" : "Groq Whisper"],
       ["ElevenLabs voice", cfg.server_tts_elevenlabs ? "Configured" : "Not configured"],
       ["Home Assistant Assist", hasAssist() ? "Available" : "Not detected"],
@@ -4399,7 +4418,26 @@ function renderSettings() {
       info.append(item);
     }
     panel.append(info);
-    panel.append(h("div", "setting-help", "To change API keys, model, or assistant personality, open Settings → Apps → Beep Boop → Configuration in Home Assistant."));
+    if (cfg.personality) {
+      const details = h("details", "setting-help");
+      details.style.marginTop = "14px";
+      const summary = h("summary", "", "View loaded personality.md");
+      summary.style.cursor = "pointer";
+      const pre = h("pre", "", cfg.personality);
+      pre.style.whiteSpace = "pre-wrap";
+      pre.style.marginTop = "10px";
+      pre.style.padding = "12px";
+      pre.style.borderRadius = "10px";
+      pre.style.background = "var(--bg-subtle)";
+      pre.style.border = "1px solid var(--hairline)";
+      pre.style.fontFamily = "var(--font-body)";
+      pre.style.fontSize = "13px";
+      pre.style.lineHeight = "1.55";
+      pre.style.color = "var(--text-soft)";
+      details.append(summary, pre);
+      panel.append(details);
+    }
+    panel.append(h("div", "setting-help", "To customize personality, place a personality.md file in /data/personality.md or edit beep-boop-app/personality.md. For API keys and model, open Settings → Apps → Beep Boop → Configuration in Home Assistant."));
   }
 
   body.append(panel);
@@ -4461,6 +4499,7 @@ function panelConfig(stateData) {
     style: stateData.style || "friendly and concise",
     home_notes: stateData.home_notes || "",
     language: stateData.language || "",
+    personality: typeof stateData.personality === "string" ? stateData.personality : "",
     tts_voice: stateData.tts_voice || "",
     weather_location: stateData.weather_location || "",
     web_search: !!stateData.web_search,

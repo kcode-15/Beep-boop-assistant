@@ -24,6 +24,8 @@ _LOGGER = logging.getLogger("beep_boop")
 
 BASE_DIR = Path(__file__).parent
 WEB_DIR = BASE_DIR / "web"
+PERSONALITY_FILE = BASE_DIR / "personality.md"
+CUSTOM_PERSONALITY_FILE = Path("/data/personality.md")
 PORT = 8099
 
 GROQ_CHAT_URL = "https://api.groq.com/openai/v1/chat/completions"
@@ -120,6 +122,19 @@ async def _options() -> dict:
     return opts
 
 
+def _load_personality() -> str:
+    """Load personality.md from /data override or bundled app directory."""
+    for candidate in (CUSTOM_PERSONALITY_FILE, PERSONALITY_FILE):
+        try:
+            if candidate.exists():
+                text = candidate.read_text(encoding="utf-8").strip()
+                if text:
+                    return text[:12000]
+        except Exception as err:
+            _LOGGER.debug("Failed reading %s: %s", candidate, err)
+    return ""
+
+
 def _public_state(opts: dict) -> dict:
     return {
         "configured": bool(opts.get("groq_api_key")),
@@ -131,6 +146,7 @@ def _public_state(opts: dict) -> dict:
         "style": opts.get("style", "friendly and concise"),
         "home_notes": opts.get("home_notes", ""),
         "language": opts.get("language", ""),
+        "personality": _load_personality(),
         "stt_elevenlabs": bool(opts.get("elevenlabs_api_key")),
         "tts_elevenlabs": bool(
             opts.get("elevenlabs_api_key") and opts.get("elevenlabs_voice_id")
@@ -155,6 +171,10 @@ async def handle_app_js(request: web.Request) -> web.Response:
 
 async def handle_styles(request: web.Request) -> web.Response:
     return web.FileResponse(WEB_DIR / "styles.css")
+
+
+async def handle_personality(request: web.Request) -> web.Response:
+    return web.Response(text=_load_personality(), content_type="text/markdown")
 
 
 async def handle_state(request: web.Request) -> web.Response:
@@ -567,14 +587,23 @@ async def on_startup(app: web.Application) -> None:
     )
 
 
+@web.middleware
+async def referrer_policy_middleware(request: web.Request, handler):
+    response = await handler(request)
+    # YouTube embeds throw Error 153 if the browser strips the Referer header.
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    return response
+
+
 def main() -> None:
     logging.basicConfig(level=logging.INFO)
-    app = web.Application()
+    app = web.Application(middlewares=[referrer_policy_middleware])
     app.on_startup.append(on_startup)
     app.router.add_get("/", handle_index)
     app.router.add_get("/index.html", handle_index)
     app.router.add_get("/app.js", handle_app_js)
     app.router.add_get("/styles.css", handle_styles)
+    app.router.add_get("/personality.md", handle_personality)
     app.router.add_post("/api/state", handle_state)
     app.router.add_post("/api/chat", handle_chat)
     app.router.add_post("/api/stt", handle_stt)
