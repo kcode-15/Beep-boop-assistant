@@ -4,6 +4,7 @@ WORKDIR /app
 
 COPY server.py ./
 COPY web/ ./web/
+COPY personality.md ./
 
 RUN pip install --no-cache-dir aiohttp yt-dlp
 
